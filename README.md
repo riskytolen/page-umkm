@@ -1,36 +1,266 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# JAMS Logistics — Panel Admin
 
-## Getting Started
+Prototype UI panel admin operasional **Same Day Delivery UMKM** untuk JAMS Logistics.
+Dibangun dari referensi desain `jams-sdd-dashboard-v3.html` dengan stack
+**Next.js + TypeScript + Tailwind CSS + shadcn/ui**.
 
-First, run the development server:
+Panel admin sudah memakai **Supabase Auth** dengan session cookie server-side,
+tiga role internal, dan guard route di server. Modul **Order** sudah terhubung
+penuh ke Supabase: customer, kendaraan, driver, order, audit status, dan
+pembayaran tersimpan permanen. Modul lain seperti laporan suhu dan P2H masih
+memakai data demo sampai integrasinya dikerjakan.
+
+## Menjalankan
 
 ```bash
+npm install
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Buka `http://localhost:3000`.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+Perintah lain:
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+```bash
+npm run build   # build produksi (Turbopack)
+npm start       # jalankan hasil build
+npm run lint    # ESLint
+npx tsc --noEmit # pemeriksaan TypeScript
+```
 
-## Learn More
+## Konfigurasi environment
 
-To learn more about Next.js, take a look at the following resources:
+Salin template lalu isi **Publishable Key** dari
+`Supabase Dashboard → Project Settings → API Keys`:
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+```bash
+Copy-Item .env.example .env.local
+```
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+```env
+NEXT_PUBLIC_SUPABASE_URL=https://eighhdsukeklzhysisfr.supabase.co
+NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=sb_publishable_xxxxxxxxxxxxx
+```
 
-## Deploy on Vercel
+Jangan pernah menaruh `service_role`, secret key, atau Personal Access Token
+Supabase di `.env.local` aplikasi. File `.env.local` dan `opencode.jsonc`
+sudah diabaikan Git.
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+## Autentikasi & role
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+- **Supabase Auth** email/password dengan cookie session melalui `@supabase/ssr`.
+- **Pendaftaran publik dimatikan**; akun admin dibuat manual oleh Super Admin.
+- Profil admin disimpan di tabel `public.profiles` dan terhubung ke `auth.users`.
+- Role: `super_admin`, `operator`, `finance`.
+- RLS membatasi user biasa hanya dapat membaca profilnya sendiri.
+- Helper RLS berada di schema `private` agar tidak terekspos melalui PostgREST.
+- `src/proxy.ts` memperbarui session dan mengarahkan user tanpa session ke `/login`.
+- `src/app/(admin)/layout.tsx` memeriksa user, status aktif, dan permission route
+  di server. Menu yang disembunyikan **bukan** satu-satunya proteksi.
+
+| Modul | Super Admin | Operator | Finance |
+| --- | --- | --- | --- |
+| Dashboard | penuh | penuh | penuh |
+| Order | penuh | kelola | lihat |
+| Dispatch | penuh | kelola | — |
+| Driver / Kendaraan / P2H | penuh | kelola | — |
+| Laporan Suhu | penuh | kelola | — |
+| Customer | penuh | kelola | lihat |
+| Pembayaran | penuh | — | kelola |
+| Tarif & Promo | penuh | — | kelola |
+| Laporan | penuh | — | kelola |
+| Pengaturan sistem | penuh | — | — |
+
+### Menambah akun admin
+
+1. Buka **Supabase Dashboard → Authentication → Users → Add user**.
+2. Pastikan email dikonfirmasi. Trigger `on_auth_user_created` otomatis membuat
+   profil dengan role `operator`.
+3. Ubah role melalui SQL Editor:
+
+```sql
+update public.profiles
+set role = 'super_admin', full_name = 'Nama Super Admin'
+where email = 'admin@contoh.id';
+```
+
+4. Untuk menonaktifkan akun tanpa menghapusnya:
+
+```sql
+update public.profiles set is_active = false where email = 'user@contoh.id';
+```
+
+Migration database tersedia di folder
+`supabase/migrations/` (profil/role, helper privat, dan modul order).
+
+## Integrasi Order
+
+Tabel utama:
+
+- `customers` — data UMKM dan alamat pickup.
+- `vehicles` — armada, kapasitas, cold chain, dan status P2H.
+- `drivers` — status, Fit to Work, dan kendaraan.
+- `orders` — order dengan kode otomatis `SDD-000001`, snapshot customer, tarif,
+  status, driver, dan pembayaran.
+- `order_events` — audit log setiap perubahan status.
+- `payments` — tagihan dan status pembayaran.
+
+Penulisan order tidak dilakukan langsung dari client. Semua mutation melewati
+RPC `security definer` yang memeriksa role, tarif, transisi status, dan driver:
+
+```text
+create_order
+assign_driver
+transition_order
+verify_payment
+settle_cash
+```
+
+RLS pada `orders`, `payments`, dan `order_events` hanya mengizinkan `SELECT`
+untuk user login. Operator tidak dapat memverifikasi pembayaran, dan Finance
+tidak dapat membuat atau mengubah status operasional order.
+
+### Menjalankan order pertama
+
+Database sengaja dimulai kosong. Urutan yang disarankan:
+
+1. Tambah kendaraan di **Kendaraan → Tambah unit**.
+2. Tambah driver di **Driver → Tambah driver** dan pilih kendaraannya.
+3. Tambah customer di **Customer → Tambah customer**, atau langsung dari
+   dialog **Buat Order**.
+4. Buat order. Kode order dibuat otomatis dan tarif dihitung di server.
+5. Validasi, tugaskan driver, lalu selesaikan pickup dan pengantaran.
+6. Finance memverifikasi transfer/QRIS atau setoran COD di menu Pembayaran.
+
+## Stack
+
+| Bagian        | Teknologi                                  |
+| ------------- | ------------------------------------------ |
+| Framework     | Next.js 16 (App Router, Turbopack)         |
+| Bahasa        | TypeScript                                 |
+| Styling       | Tailwind CSS v4                            |
+| Komponen UI   | shadcn/ui (Base UI primitives)             |
+| Ikon          | Lucide React                               |
+| Grafik        | Recharts                                   |
+| Notifikasi     | Sonner                                     |
+| Font          | Inter (next/font)                          |
+
+## Halaman
+
+| Route             | Isi                                                                 |
+| ----------------- | ------------------------------------------------------------------- |
+| `/login`          | Login admin: email, password, error state, redirect tujuan awal     |
+| `/akses-ditolak`  | Halaman saat role tidak memiliki izin membuka route tertentu        |
+| `/`               | Dashboard overview: KPI, analisis status, tren pembayaran, order terbaru, kesiapan operasional |
+| `/profil`         | Profil akun yang sedang login: nama, email, role, status            |
+| `/order`          | Daftar order, filter status/layanan/driver, pencarian, pagination, buat order manual |
+| `/order/[id]`     | Detail order: rute, tarif, driver, riwayat status, aksi validasi/selesai |
+| `/dispatch`       | Papan dispatch 4 tahap, penugasan driver, auto-assign, status driver |
+| `/driver`         | Kartu driver, status, Fit to Work, kendaraan, detail & order aktif   |
+| `/kendaraan`      | Armada, kapasitas, cold chain, P2H, odometer, jadwal servis          |
+| `/pembayaran`     | Tagihan, penerimaan, verifikasi transfer, setoran COD                |
+| `/tarif-promo`    | Tarif per kg, area layanan 0–20 km, promo, cutoff 11.30              |
+| `/customer`       | Database UMKM, nilai transaksi, riwayat order                        |
+| `/p2h`            | Pemeriksaan Fit to Work driver dan P2H kendaraan                     |
+| `/laporan-suhu`   | Log cold chain, ambang suhu, tingkat kepatuhan                       |
+| `/laporan`        | KPI periode, tren pendapatan, komposisi layanan, katalog ekspor      |
+| `/pengaturan`     | Profil admin, jam operasional, cutoff, notifikasi, keamanan          |
+
+## Tarif
+
+Aturan tarif mengikuti **Spesifikasi Aplikasi SDD UMKM (Draft Diskusi)**:
+
+- Rp15.000/kg.
+- Minimum 1 kg → Rp15.000 per pengiriman.
+- Frozen dan Chilled memakai tarif yang sama; biaya cold chain sudah termasuk.
+- Satu area layanan 0–20 km dari titik jemput; semua kota dalam radius tersebut memakai tarif yang sama.
+- Cutoff same day 11.30 WIB; order setelahnya dijadwalkan hari berikutnya.
+
+Konstanta tarif berada di `src/lib/jams/tariff.ts`, sedangkan konfigurasi area
+layanan dan cutoff berada di `src/lib/jams/data.ts`.
+
+## Struktur
+
+```
+src/
+├─ app/
+│  ├─ (auth)/
+│  │  ├─ login/                # login + server action
+│  │  └─ akses-ditolak/
+│  ├─ (admin)/
+│  │  ├─ layout.tsx            # guard session + permission + JamsProvider
+│  │  ├─ profil/               # profil user aktif
+│  │  ├─ page.tsx              # dashboard
+│  │  ├─ order/…               # daftar & detail order
+│  │  ├─ dispatch/… driver/… kendaraan/…
+│  │  ├─ pembayaran/… tarif-promo/… customer/…
+│  │  ├─ p2h/… laporan-suhu/… laporan/… pengaturan/…
+│  ├─ globals.css              # token warna, radius, tipografi
+│  └─ layout.tsx               # root layout, Inter, Toaster
+├─ components/
+│  ├─ auth/                    # AuthShell, LoginForm, PasswordField
+│  ├─ jams/                    # komponen domain & halaman
+│  │  ├─ admin-shell.tsx       # grid sidebar + topbar + session provider
+│  │  ├─ sidebar.tsx topbar.tsx
+│  │  ├─ store.tsx             # state order/customer/driver dari Supabase
+│  │  ├─ create-*-dialog.tsx    # form order, customer, driver, kendaraan
+│  │  ├─ orders-view.tsx dispatch-view.tsx …
+│  │  └─ ui-kit.tsx            # tabel, tab filter, stat card
+│  └─ ui/                      # komponen shadcn/ui
+├─ lib/
+│  ├─ auth/
+│  │  ├─ actions.ts            # signIn / signOut server actions
+│  │  ├─ permissions.ts        # role matrix + permission route
+│  │  ├─ redirect.ts           # validasi parameter next
+│  │  └─ server.ts             # getAdminProfile / requireAdminProfile
+│  ├─ supabase/
+│  │  ├─ client.ts server.ts   # browser & server client
+│  │  ├─ proxy.ts              # refresh session
+│  │  ├─ env.ts
+│  │  └─ database.types.ts
+│  ├─ jams/
+│  │  ├─ actions.ts            # server actions order & master data
+│  │  ├─ queries.ts            # mapper Supabase → model UI
+│  │  ├─ server.ts             # initial data provider
+│  │  ├─ data.ts               # data demo modul lain
+│  │  └─ tariff.ts format.ts   # tarif & format
+│  └─ utils.ts                 # cn()
+├─ proxy.ts                    # redirect optimistic + refresh cookie
+supabase/migrations/           # profiles, helper privat, order management
+```
+
+## Alur yang bisa dicoba
+
+Karena database dimulai kosong, siapkan master data terlebih dahulu:
+
+1. **Tambah kendaraan** di halaman Kendaraan.
+2. **Tambah driver** dan pilih kendaraan tersebut.
+3. **Tambah customer** dari halaman Customer atau dialog Buat Order.
+4. **Buat order** dari dashboard atau halaman Order → status `Menunggu`.
+5. **Validasi** order → `Divalidasi`.
+6. **Tugaskan driver** dari detail order atau Dispatch → `Pickup`.
+7. **Selesaikan** order: `Pickup → Pengantaran → Selesai`.
+8. **Verifikasi pembayaran** atau **konfirmasi setoran COD** di halaman Pembayaran.
+9. Cari order dengan tombol pencarian atau `⌘K` / `Ctrl+K`.
+
+Semua aksi menampilkan toast, tercatat di `order_events`, dan tetap ada setelah
+halaman di-refresh.
+
+## Batasan saat ini
+
+- Modul Order, customer, driver, kendaraan, dan pembayaran sudah persisten di
+  Supabase.
+- Modul P2H, laporan suhu, dan sebagian grafik laporan masih memakai data demo.
+- Export, unduh laporan, unggah foto, dan integrasi eksternal masih simulasi toast.
+- Status pembayaran transfer/QRIS dapat diverifikasi langsung oleh Finance
+  setelah dana dicek manual; belum ada upload bukti transfer.
+- Manajemen pengguna dan reset password masih dilakukan melalui Supabase Dashboard.
+- Leaked Password Protection belum aktif karena keterbatasan plan Supabase.
+
+## Langkah berikutnya
+
+1. Hubungkan modul P2H, suhu, dan laporan ke tabel Supabase.
+2. Tambahkan upload bukti pembayaran (Supabase Storage) dan verifikasi dua langkah.
+3. Integrasi peta/rute, WhatsApp OTP/notifikasi, dan batas tarif berbasis jarak nyata.
+4. Sinkronisasi offline driver dan strategi retry untuk sinyal buruk.
+5. Panel Super Admin untuk mengelola user, role, dan reset password.
