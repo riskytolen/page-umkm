@@ -14,6 +14,7 @@ import {
   YAxis,
 } from "recharts";
 import { Panel, PanelHeader } from "./panel";
+import { AppSelect } from "./app-select";
 import { dayLabel, jakartaDateKey, rupiah, rupiahCompact } from "@/lib/jams/format";
 import { chartColors } from "@/lib/jams/status";
 import type { Order, Payment } from "@/lib/jams/types";
@@ -34,15 +35,17 @@ export function StatusDonut({ todaySlices, weekSlices }: { todaySlices: StatusSl
       <PanelHeader
         title="Analisis Status"
         action={
-          <select
+          <AppSelect
             aria-label="Periode status"
             value={period}
-            onChange={(event) => setPeriod(event.target.value)}
-            className="h-8 rounded-[22px] border border-[#e7ecea] bg-white px-2.5 text-[11px] text-[#7e8b87] outline-none focus:border-brand"
-          >
-            <option value="today">Hari ini</option>
-            <option value="week">7 hari</option>
-          </select>
+            onChange={setPeriod}
+            options={[
+              { value: "today", label: "Hari ini" },
+              { value: "week", label: "7 hari" },
+            ]}
+            size="sm"
+            className="w-auto border-[#e7ecea] bg-white text-[#7e8b87]"
+          />
         }
         className="mb-2"
       />
@@ -181,15 +184,17 @@ export function PaymentTrend({
                 <i className="size-[9px] rounded-[2px] bg-[#5acbb2]" /> Diterima
               </span>
             </div>
-            <select
+            <AppSelect
               aria-label="Periode pembayaran"
               value={period}
-              onChange={(event) => setPeriod(event.target.value)}
-              className="h-8 rounded-[22px] border border-[#e7ecea] bg-white px-2.5 text-[11px] text-[#7e8b87] outline-none focus:border-brand"
-            >
-              <option value="current">7 hari terakhir</option>
-              <option value="previous">7 hari sebelumnya</option>
-            </select>
+              onChange={setPeriod}
+              options={[
+                { value: "current", label: "7 hari terakhir" },
+                { value: "previous", label: "7 hari sebelumnya" },
+              ]}
+              size="sm"
+              className="w-auto border-[#e7ecea] bg-white text-[#7e8b87]"
+            />
           </div>
         }
         className="mb-3"

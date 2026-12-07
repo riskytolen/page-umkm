@@ -1,23 +1,34 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { LoaderCircle, Plus } from "lucide-react";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from "@/components/ui/dialog";
+import { LoaderCircle, Plus, Truck } from "lucide-react";
 import { ActionButton, type ButtonVariant } from "./buttons";
+import { AppDatePicker } from "./app-date-picker";
+import { AppDialog } from "./app-dialog";
+import { AppSelect } from "./app-select";
 import { fieldClass, textareaClass } from "./form-styles";
 import { useJams } from "./store";
+import { Switch } from "@/components/ui/switch";
 import type { P2HStatus, Vehicle } from "@/lib/jams/types";
 
-const types: Vehicle["type"][] = ["Motor", "Van", "Pickup"];
-const p2hOptions: P2HStatus[] = ["Lulus", "Perlu perbaikan", "Belum"];
+const typeOptions = [
+  { value: "Motor", label: "Motor", description: "Lincah untuk area padat" },
+  { value: "Van", label: "Van", description: "Kapasitas menengah" },
+  { value: "Pickup", label: "Pickup", description: "Muatan lebih besar" },
+];
+const p2hOptions: Array<{
+  value: P2HStatus;
+  label: string;
+  description: string;
+}> = [
+  { value: "Lulus", label: "Lulus", description: "Siap beroperasi" },
+  {
+    value: "Perlu perbaikan",
+    label: "Perlu perbaikan",
+    description: "Belum boleh ditugaskan",
+  },
+  { value: "Belum", label: "Belum", description: "Belum diperiksa" },
+];
 
 export function CreateVehicleDialog({
   label = "Tambah unit",
@@ -28,7 +39,7 @@ export function CreateVehicleDialog({
   variant?: ButtonVariant;
   className?: string;
 }) {
-  const { addVehicle } = useJams();
+  const { addVehicle, today } = useJams();
   const [open, setOpen] = useState(false);
   const [pending, startTransition] = useTransition();
   const [plate, setPlate] = useState("");
@@ -72,133 +83,128 @@ export function CreateVehicleDialog({
   }
 
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger
-        render={<ActionButton variant={variant} className={className} type="button" />}
-      >
-        <Plus />
-        {label}
-      </DialogTrigger>
-      <DialogContent className="max-h-[92dvh] gap-0 overflow-y-auto p-0 sm:max-w-[560px]">
-        <form onSubmit={handleSubmit}>
-          <DialogHeader className="border-b border-line px-5 py-4">
-            <DialogTitle className="text-[17px] font-semibold tracking-[-0.4px]">
-              Tambah Kendaraan
-            </DialogTitle>
-            <DialogDescription className="text-[11px] text-ink-muted">
-              Unit dan driver diperlukan agar order dapat masuk tahap pickup.
-            </DialogDescription>
-          </DialogHeader>
+    <AppDialog
+      open={open}
+      onOpenChange={setOpen}
+      trigger={
+        <ActionButton variant={variant} className={className} type="button">
+          <Plus />
+          {label}
+        </ActionButton>
+      }
+      title="Tambah Kendaraan"
+      description="Lengkapi identitas unit, kapasitas, dan kesiapan operasional."
+      icon={Truck}
+      size="md"
+      onSubmit={handleSubmit}
+      bodyClassName="grid gap-3.5 sm:grid-cols-2"
+      footer={
+        <>
+          <ActionButton
+            type="button"
+            variant="outline"
+            onClick={() => setOpen(false)}
+            disabled={pending}
+          >
+            Batal
+          </ActionButton>
+          <ActionButton type="submit" variant="primary" disabled={pending}>
+            {pending ? <LoaderCircle className="animate-spin" /> : <Plus />}
+            {pending ? "Menyimpan..." : "Simpan kendaraan"}
+          </ActionButton>
+        </>
+      }
+    >
+      <div>
+        <span className="field-label">Plat nomor</span>
+        <input
+          value={plate}
+          onChange={(event) => setPlate(event.target.value.toUpperCase())}
+          className={`${fieldClass} font-semibold tracking-[0.4px] uppercase`}
+          placeholder="B 1234 XYZ"
+          required
+          autoFocus
+        />
+      </div>
+      <div>
+        <span className="field-label">Tipe unit</span>
+        <AppSelect
+          value={type}
+          onChange={(next) => setType(next as Vehicle["type"])}
+          options={typeOptions}
+          aria-label="Tipe unit"
+        />
+      </div>
+      <div>
+        <span className="field-label">Kapasitas (kg)</span>
+        <input
+          type="number"
+          min={1}
+          step={1}
+          value={capacityKg}
+          onChange={(event) => setCapacityKg(Number(event.target.value))}
+          className={fieldClass}
+          required
+        />
+      </div>
+      <div>
+        <span className="field-label">Odometer (km)</span>
+        <input
+          type="number"
+          min={0}
+          step={1}
+          value={odometerKm}
+          onChange={(event) => setOdometerKm(Number(event.target.value))}
+          className={fieldClass}
+        />
+      </div>
+      <div>
+        <span className="field-label">Status P2H</span>
+        <AppSelect
+          value={p2h}
+          onChange={(next) => setP2h(next as P2HStatus)}
+          options={p2hOptions}
+          aria-label="Status P2H"
+        />
+      </div>
+      <div>
+        <span className="field-label">Servis berikutnya</span>
+        <AppDatePicker
+          value={nextService}
+          onChange={setNextService}
+          min={today}
+          today={today}
+          placeholder="Pilih tanggal servis"
+        />
+      </div>
 
-          <div className="grid gap-3.5 px-5 py-4 sm:grid-cols-2">
-            <div>
-              <span className="field-label">Plat nomor</span>
-              <input
-                value={plate}
-                onChange={(event) => setPlate(event.target.value)}
-                className={fieldClass}
-                placeholder="B 1234 XYZ"
-                required
-                autoFocus
-              />
-            </div>
-            <div>
-              <span className="field-label">Tipe unit</span>
-              <select
-                value={type}
-                onChange={(event) => setType(event.target.value as Vehicle["type"])}
-                className={fieldClass}
-              >
-                {types.map((item) => (
-                  <option key={item} value={item}>
-                    {item}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <span className="field-label">Kapasitas (kg)</span>
-              <input
-                type="number"
-                min={1}
-                step={1}
-                value={capacityKg}
-                onChange={(event) => setCapacityKg(Number(event.target.value))}
-                className={fieldClass}
-                required
-              />
-            </div>
-            <div>
-              <span className="field-label">Odometer (km)</span>
-              <input
-                type="number"
-                min={0}
-                step={1}
-                value={odometerKm}
-                onChange={(event) => setOdometerKm(Number(event.target.value))}
-                className={fieldClass}
-              />
-            </div>
-            <div>
-              <span className="field-label">Status P2H</span>
-              <select
-                value={p2h}
-                onChange={(event) => setP2h(event.target.value as P2HStatus)}
-                className={fieldClass}
-              >
-                {p2hOptions.map((item) => (
-                  <option key={item} value={item}>
-                    {item}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <span className="field-label">Servis berikutnya</span>
-              <input
-                type="date"
-                value={nextService}
-                onChange={(event) => setNextService(event.target.value)}
-                className={fieldClass}
-              />
-            </div>
-            <label className="flex items-center gap-2 rounded-lg border border-line px-3 py-2.5 text-[11px] text-ink-soft sm:col-span-2">
-              <input
-                type="checkbox"
-                checked={coldChain}
-                onChange={(event) => setColdChain(event.target.checked)}
-                className="size-4 accent-[#37bfa5]"
-              />
-              Unit memiliki box pendingin / cold chain
-            </label>
-            <div className="sm:col-span-2">
-              <span className="field-label">Catatan (opsional)</span>
-              <textarea
-                value={note}
-                onChange={(event) => setNote(event.target.value)}
-                rows={2}
-                className={textareaClass}
-                placeholder="Kondisi khusus, jadwal servis, atau catatan unit"
-              />
-            </div>
-          </div>
+      <div className="flex items-center justify-between gap-3 rounded-xl border border-line bg-[#fbfcfc] px-3.5 py-3 sm:col-span-2">
+        <div className="min-w-0">
+          <b className="block text-[11px] font-semibold text-ink">
+            Box pendingin / cold chain
+          </b>
+          <p className="mt-0.5 text-[10px] leading-relaxed text-ink-muted">
+            Aktifkan jika unit memiliki pendingin untuk Frozen atau Chilled.
+          </p>
+        </div>
+        <Switch
+          checked={coldChain}
+          onCheckedChange={setColdChain}
+          aria-label="Cold chain"
+          className="data-checked:bg-brand data-unchecked:bg-[#dce5e2]"
+        />
+      </div>
 
-          <DialogFooter className="flex-row justify-end gap-2 border-t border-line px-5 py-3.5">
-            <ActionButton
-              type="button"
-              variant="outline"
-              onClick={() => setOpen(false)}
-              disabled={pending}
-            >
-              Batal
-            </ActionButton>
-            <ActionButton type="submit" variant="primary" disabled={pending}>
-              {pending ? <LoaderCircle className="animate-spin" /> : <Plus />}
-              {pending ? "Menyimpan..." : "Simpan kendaraan"}
-            </ActionButton>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
+      <div className="sm:col-span-2">
+        <span className="field-label">Catatan (opsional)</span>
+        <textarea
+          value={note}
+          onChange={(event) => setNote(event.target.value)}
+          rows={2}
+          className={textareaClass}
+          placeholder="Kondisi khusus, jadwal servis, atau catatan unit"
+        />
+      </div>
+    </AppDialog>
   );
 }

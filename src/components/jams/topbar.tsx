@@ -22,16 +22,11 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import {
   Popover,
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover";
+import { AppDialog } from "./app-dialog";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -171,12 +166,16 @@ export function Topbar({
         />
       </div>
 
-      <Dialog open={searchOpen} onOpenChange={setSearchOpen}>
-        <DialogContent className="top-[12%] max-w-[520px] translate-y-0 gap-0 overflow-hidden p-0 sm:max-w-[520px]">
-          <DialogTitle className="sr-only">Pencarian</DialogTitle>
-          <DialogDescription className="sr-only">
-            Cari order, customer, atau halaman.
-          </DialogDescription>
+      <AppDialog
+        open={searchOpen}
+        onOpenChange={setSearchOpen}
+        title="Pencarian"
+        description="Cari order, customer, atau halaman."
+        hideHeader
+        size="lg"
+        bodyClassName="p-0"
+        contentClassName="top-[12%] translate-y-0 sm:max-w-[520px]"
+      >
           <div className="flex items-center gap-2.5 border-b border-line px-4 py-3.5">
             <Search className="size-4 text-ink-muted" />
             <input
@@ -246,8 +245,7 @@ export function Topbar({
             <span>Cari di seluruh order dan customer</span>
             <span>⌘K untuk membuka</span>
           </div>
-        </DialogContent>
-      </Dialog>
+      </AppDialog>
     </header>
   );
 }

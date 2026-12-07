@@ -1,23 +1,42 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { LoaderCircle, Plus } from "lucide-react";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from "@/components/ui/dialog";
+import { LoaderCircle, Plus, UserRound } from "lucide-react";
 import { ActionButton, type ButtonVariant } from "./buttons";
+import { AppDialog } from "./app-dialog";
+import { AppSelect } from "./app-select";
 import { fieldClass } from "./form-styles";
 import { useJams } from "./store";
 import type { Driver, DriverStatus, FitStatus } from "@/lib/jams/types";
 
-const statuses: DriverStatus[] = ["Aktif", "Istirahat", "Off"];
-const fitStatuses: FitStatus[] = ["Lulus", "Menunggu", "Tidak lulus", "Belum"];
+const statusOptions: Array<{
+  value: DriverStatus;
+  label: string;
+  description: string;
+}> = [
+  { value: "Aktif", label: "Aktif", description: "Siap menerima penugasan" },
+  {
+    value: "Istirahat",
+    label: "Istirahat",
+    description: "Sementara tidak ditugaskan",
+  },
+  { value: "Off", label: "Off", description: "Tidak masuk hari ini" },
+];
+
+const fitOptions: Array<{
+  value: FitStatus;
+  label: string;
+  description: string;
+}> = [
+  { value: "Lulus", label: "Lulus", description: "Boleh ditugaskan ke order" },
+  { value: "Menunggu", label: "Menunggu", description: "Menunggu pemeriksaan" },
+  {
+    value: "Tidak lulus",
+    label: "Tidak lulus",
+    description: "Tidak boleh ditugaskan",
+  },
+  { value: "Belum", label: "Belum", description: "Belum diperiksa" },
+];
 
 export function CreateDriverDialog({
   label = "Tambah driver",
@@ -40,6 +59,21 @@ export function CreateDriverDialog({
   const [fit, setFit] = useState<FitStatus>("Lulus");
   const [vehicleId, setVehicleId] = useState("");
   const [rating, setRating] = useState(5);
+
+  const vehicleOptions = [
+    {
+      value: "__none",
+      label: "Tanpa kendaraan",
+      description: "Driver tetap dapat ditugaskan tanpa unit",
+    },
+    ...vehicles
+      .filter((vehicle) => vehicle.isActive !== false)
+      .map((vehicle) => ({
+        value: vehicle.id,
+        label: `${vehicle.plate} · ${vehicle.type}`,
+        description: `${vehicle.capacityKg} kg${vehicle.coldChain ? " · cold chain" : ""}`,
+      })),
+  ];
 
   function reset() {
     setName("");
@@ -72,134 +106,108 @@ export function CreateDriverDialog({
   }
 
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger
-        render={<ActionButton variant={variant} className={className} type="button" />}
-      >
-        <Plus />
-        {label}
-      </DialogTrigger>
-      <DialogContent className="max-h-[92dvh] gap-0 overflow-y-auto p-0 sm:max-w-[540px]">
-        <form onSubmit={handleSubmit}>
-          <DialogHeader className="border-b border-line px-5 py-4">
-            <DialogTitle className="text-[17px] font-semibold tracking-[-0.4px]">
-              Tambah Driver
-            </DialogTitle>
-            <DialogDescription className="text-[11px] text-ink-muted">
-              Driver dengan status Aktif dan Fit to Work Lulus dapat ditugaskan
-              ke order.
-            </DialogDescription>
-          </DialogHeader>
-
-          <div className="grid gap-3.5 px-5 py-4 sm:grid-cols-2">
-            <div className="sm:col-span-2">
-              <span className="field-label">Nama driver</span>
-              <input
-                value={name}
-                onChange={(event) => setName(event.target.value)}
-                className={fieldClass}
-                placeholder="Nama lengkap"
-                required
-                autoFocus
-              />
-            </div>
-            <div>
-              <span className="field-label">Nomor telepon</span>
-              <input
-                value={phone}
-                onChange={(event) => setPhone(event.target.value)}
-                className={fieldClass}
-                placeholder="0812-xxxx-xxxx"
-                required
-              />
-            </div>
-            <div>
-              <span className="field-label">Area</span>
-              <input
-                value={area}
-                onChange={(event) => setArea(event.target.value)}
-                className={fieldClass}
-                placeholder="Depok"
-                required
-              />
-            </div>
-            <div>
-              <span className="field-label">Status</span>
-              <select
-                value={status}
-                onChange={(event) =>
-                  setStatus(event.target.value as DriverStatus)
-                }
-                className={fieldClass}
-              >
-                {statuses.map((item) => (
-                  <option key={item} value={item}>
-                    {item}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <span className="field-label">Fit to Work</span>
-              <select
-                value={fit}
-                onChange={(event) => setFit(event.target.value as FitStatus)}
-                className={fieldClass}
-              >
-                {fitStatuses.map((item) => (
-                  <option key={item} value={item}>
-                    {item}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <span className="field-label">Kendaraan</span>
-              <select
-                value={vehicleId}
-                onChange={(event) => setVehicleId(event.target.value)}
-                className={fieldClass}
-              >
-                <option value="">Tanpa kendaraan</option>
-                {vehicles
-                  .filter((vehicle) => vehicle.isActive !== false)
-                  .map((vehicle) => (
-                    <option key={vehicle.id} value={vehicle.id}>
-                      {vehicle.plate} · {vehicle.type}
-                    </option>
-                  ))}
-              </select>
-            </div>
-            <div>
-              <span className="field-label">Rating awal</span>
-              <input
-                type="number"
-                min={0}
-                max={5}
-                step={0.1}
-                value={rating}
-                onChange={(event) => setRating(Number(event.target.value))}
-                className={fieldClass}
-              />
-            </div>
-          </div>
-
-          <DialogFooter className="flex-row justify-end gap-2 border-t border-line px-5 py-3.5">
-            <ActionButton
-              type="button"
-              variant="outline"
-              onClick={() => setOpen(false)}
-              disabled={pending}
-            >
-              Batal
-            </ActionButton>
-            <ActionButton type="submit" variant="primary" disabled={pending}>
-              {pending ? <LoaderCircle className="animate-spin" /> : <Plus />}
-              {pending ? "Menyimpan..." : "Simpan driver"}
-            </ActionButton>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
+    <AppDialog
+      open={open}
+      onOpenChange={setOpen}
+      trigger={
+        <ActionButton variant={variant} className={className} type="button">
+          <Plus />
+          {label}
+        </ActionButton>
+      }
+      title="Tambah Driver"
+      description="Driver dengan status Aktif dan Fit to Work Lulus dapat ditugaskan ke order."
+      icon={UserRound}
+      size="md"
+      onSubmit={handleSubmit}
+      bodyClassName="grid gap-3.5 sm:grid-cols-2"
+      footer={
+        <>
+          <ActionButton
+            type="button"
+            variant="outline"
+            onClick={() => setOpen(false)}
+            disabled={pending}
+          >
+            Batal
+          </ActionButton>
+          <ActionButton type="submit" variant="primary" disabled={pending}>
+            {pending ? <LoaderCircle className="animate-spin" /> : <Plus />}
+            {pending ? "Menyimpan..." : "Simpan driver"}
+          </ActionButton>
+        </>
+      }
+    >
+      <div className="sm:col-span-2">
+        <span className="field-label">Nama driver</span>
+        <input
+          value={name}
+          onChange={(event) => setName(event.target.value)}
+          className={fieldClass}
+          placeholder="Nama lengkap"
+          required
+          autoFocus
+        />
+      </div>
+      <div>
+        <span className="field-label">Nomor telepon</span>
+        <input
+          value={phone}
+          onChange={(event) => setPhone(event.target.value)}
+          className={fieldClass}
+          placeholder="0812-xxxx-xxxx"
+          required
+        />
+      </div>
+      <div>
+        <span className="field-label">Area</span>
+        <input
+          value={area}
+          onChange={(event) => setArea(event.target.value)}
+          className={fieldClass}
+          placeholder="Depok"
+          required
+        />
+      </div>
+      <div>
+        <span className="field-label">Status</span>
+        <AppSelect
+          value={status}
+          onChange={(next) => setStatus(next as DriverStatus)}
+          options={statusOptions}
+          aria-label="Status driver"
+        />
+      </div>
+      <div>
+        <span className="field-label">Fit to Work</span>
+        <AppSelect
+          value={fit}
+          onChange={(next) => setFit(next as FitStatus)}
+          options={fitOptions}
+          aria-label="Fit to Work"
+        />
+      </div>
+      <div>
+        <span className="field-label">Kendaraan</span>
+        <AppSelect
+          value={vehicleId || "__none"}
+          onChange={(next) => setVehicleId(next === "__none" ? "" : next)}
+          options={vehicleOptions}
+          aria-label="Kendaraan driver"
+        />
+      </div>
+      <div>
+        <span className="field-label">Rating awal</span>
+        <input
+          type="number"
+          min={0}
+          max={5}
+          step={0.1}
+          value={rating}
+          onChange={(event) => setRating(Number(event.target.value))}
+          className={fieldClass}
+        />
+      </div>
+    </AppDialog>
   );
 }

@@ -204,6 +204,10 @@ src/
 │  │  ├─ sidebar.tsx topbar.tsx
 │  │  ├─ store.tsx             # state order/customer/driver dari Supabase
 │  │  ├─ create-*-dialog.tsx    # form order, customer, driver, kendaraan
+│  │  ├─ app-dialog.tsx         # modal form reusable
+│  │  ├─ app-select.tsx         # dropdown custom reusable
+│  │  ├─ app-date-picker.tsx    # kalender custom reusable
+│  │  ├─ timeline.tsx           # timeline audit reusable
 │  │  ├─ orders-view.tsx dispatch-view.tsx …
 │  │  └─ ui-kit.tsx            # tabel, tab filter, stat card
 │  └─ ui/                      # komponen shadcn/ui

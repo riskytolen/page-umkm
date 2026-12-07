@@ -10,6 +10,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { ActionButton } from "./buttons";
+import { AppSelect } from "./app-select";
 import { PageHeader, Panel } from "./panel";
 import { StatusBadge } from "./status-badge";
 import { DataTable, EmptyState, FilterTabs, SearchField, StatCard, tdClass } from "./ui-kit";
@@ -137,16 +138,18 @@ export function TemperatureView() {
             ]}
           />
           <div className="flex flex-wrap items-center gap-2">
-            <select
+            <AppSelect
               value={service}
-              onChange={(event) => setService(event.target.value as "Semua" | ServiceType)}
+              onChange={(next) => setService(next as "Semua" | ServiceType)}
               aria-label="Filter layanan"
-              className="h-9 rounded-full border border-line-strong bg-white px-3 text-[11px] text-ink-soft outline-none focus:border-brand"
-            >
-              <option value="Semua">Semua layanan</option>
-              <option value="Frozen">Frozen</option>
-              <option value="Chilled">Chilled</option>
-            </select>
+              options={[
+                { value: "Semua", label: "Semua layanan" },
+                { value: "Frozen", label: "Frozen" },
+                { value: "Chilled", label: "Chilled" },
+              ]}
+              size="sm"
+              className="w-auto border-line-strong"
+            />
             <SearchField value={query} onChange={setQuery} placeholder="Cari order atau driver..." />
           </div>
         </div>

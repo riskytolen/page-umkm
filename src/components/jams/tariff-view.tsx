@@ -21,14 +21,7 @@ import {
   tdClass,
 } from "./ui-kit";
 import { Switch } from "@/components/ui/switch";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { AppDialog } from "./app-dialog";
 import { PROMOS, SAME_DAY_CUTOFF_RULE, SERVICE_AREA, SERVICE_PRICING } from "@/lib/jams/data";
 import {
   MAX_DISTANCE_KM,
@@ -283,69 +276,73 @@ export function TariffView({ initialTab = "Tarif & jangkauan" }: { initialTab?: 
         }}
       />
 
-      <Dialog open={promoOpen} onOpenChange={setPromoOpen}>
-        <DialogContent className="sm:max-w-[440px]">
-          <DialogHeader>
-            <DialogTitle className="text-[16px]">Buat promo baru</DialogTitle>
-            <DialogDescription className="text-[11px] text-ink-muted">
-              Promo akan langsung aktif setelah disimpan.
-            </DialogDescription>
-          </DialogHeader>
-          <form
-            className="grid gap-3"
-            onSubmit={(event) => {
-              event.preventDefault();
-              const data = new FormData(event.currentTarget);
-              const code = String(data.get("code") ?? "").toUpperCase().replaceAll(" ", "");
-              if (!code) return;
-              const promo: Promo = {
-                code,
-                title: String(data.get("title") ?? "Promo baru"),
-                description: String(data.get("description") ?? ""),
-                discount: String(data.get("discount") ?? "Rp 10.000"),
-                period: String(data.get("period") ?? "Desember 2026"),
-                usage: 0,
-                quota: 50,
-                active: true,
-              };
-              setPromos((current) => [promo, ...current]);
-              setPromoOpen(false);
-              toast.success(`Promo ${code} dibuat`);
-            }}
-          >
-            <div>
-              <span className="field-label">Kode promo</span>
-              <input name="code" className={fieldClass} placeholder="HEMAT UMKM" required />
-            </div>
-            <div>
-              <span className="field-label">Nama promo</span>
-              <input name="title" className={fieldClass} placeholder="Diskon pelanggan baru" required />
-            </div>
-            <div className="grid grid-cols-2 gap-2">
-              <div>
-                <span className="field-label">Besaran diskon</span>
-                <input name="discount" className={fieldClass} placeholder="Rp 10.000" />
-              </div>
-              <div>
-                <span className="field-label">Periode</span>
-                <input name="period" className={fieldClass} placeholder="Des 2026" />
-              </div>
-            </div>
-            <div>
-              <span className="field-label">Deskripsi</span>
-              <input name="description" className={fieldClass} placeholder="Syarat singkat promo" />
-            </div>
-            <DialogFooter className="mt-1 flex-row justify-end gap-2">
-              <ActionButton type="button" variant="outline" onClick={() => setPromoOpen(false)}>
-                Batal
-              </ActionButton>
-              <ActionButton type="submit" variant="primary">
-                Simpan promo
-              </ActionButton>
-            </DialogFooter>
-          </form>
-        </DialogContent>
-      </Dialog>
+      <AppDialog
+        open={promoOpen}
+        onOpenChange={setPromoOpen}
+        title="Buat promo baru"
+        description="Promo akan langsung aktif setelah disimpan."
+        icon={BadgePercent}
+        size="sm"
+        onSubmit={(event) => {
+          event.preventDefault();
+          const data = new FormData(event.currentTarget);
+          const code = String(data.get("code") ?? "")
+            .toUpperCase()
+            .replaceAll(" ", "");
+          if (!code) return;
+          const promo: Promo = {
+            code,
+            title: String(data.get("title") ?? "Promo baru"),
+            description: String(data.get("description") ?? ""),
+            discount: String(data.get("discount") ?? "Rp 10.000"),
+            period: String(data.get("period") ?? "Desember 2026"),
+            usage: 0,
+            quota: 50,
+            active: true,
+          };
+          setPromos((current) => [promo, ...current]);
+          setPromoOpen(false);
+          toast.success(`Promo ${code} dibuat`);
+        }}
+        bodyClassName="grid gap-3"
+        footer={
+          <>
+            <ActionButton
+              type="button"
+              variant="outline"
+              onClick={() => setPromoOpen(false)}
+            >
+              Batal
+            </ActionButton>
+            <ActionButton type="submit" variant="primary">
+              Simpan promo
+            </ActionButton>
+          </>
+        }
+      >
+        <div>
+          <span className="field-label">Kode promo</span>
+          <input name="code" className={fieldClass} placeholder="HEMAT UMKM" required />
+        </div>
+        <div>
+          <span className="field-label">Nama promo</span>
+          <input name="title" className={fieldClass} placeholder="Diskon pelanggan baru" required />
+        </div>
+        <div className="grid grid-cols-2 gap-2">
+          <div>
+            <span className="field-label">Besaran diskon</span>
+            <input name="discount" className={fieldClass} placeholder="Rp 10.000" />
+          </div>
+          <div>
+            <span className="field-label">Periode</span>
+            <input name="period" className={fieldClass} placeholder="Des 2026" />
+          </div>
+        </div>
+        <div>
+          <span className="field-label">Deskripsi</span>
+          <input name="description" className={fieldClass} placeholder="Syarat singkat promo" />
+        </div>
+      </AppDialog>
     </>
   );
 }
@@ -361,46 +358,55 @@ function EditTariffDialog({
 }) {
   if (!tariff) return null;
   return (
-    <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="sm:max-w-[420px]">
-        <DialogHeader>
-          <DialogTitle className="text-[16px]">Ubah tarif layanan</DialogTitle>
-          <DialogDescription className="text-[11px] text-ink-muted">
-            Perubahan berlaku untuk order baru setelah disimpan.
-          </DialogDescription>
-        </DialogHeader>
-        <form
-          className="grid gap-3"
-          onSubmit={(event) => {
-            event.preventDefault();
-            const data = new FormData(event.currentTarget);
-            onSave({
-              ...tariff,
-              perKg: Number(data.get("perKg") ?? tariff.perKg),
-              minFare: Number(data.get("min") ?? tariff.minFare),
-            });
-          }}
-        >
-          <div className="grid grid-cols-2 gap-2">
-            <div>
-              <span className="field-label">Per kg (Rp)</span>
-              <input name="perKg" type="number" min={0} defaultValue={tariff.perKg} className={fieldClass} />
-            </div>
-            <div>
-              <span className="field-label">Minimum (Rp)</span>
-              <input name="min" type="number" min={0} defaultValue={tariff.minFare} className={fieldClass} />
-            </div>
-          </div>
-          <DialogFooter className="mt-1 flex-row justify-end gap-2">
-            <ActionButton type="button" variant="outline" onClick={onClose}>
-              Batal
-            </ActionButton>
-            <ActionButton type="submit" variant="primary">
-              Simpan tarif
-            </ActionButton>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
+    <AppDialog
+      open
+      onOpenChange={(open) => !open && onClose()}
+      title="Ubah tarif layanan"
+      description="Perubahan berlaku untuk order baru setelah disimpan."
+      icon={CircleDollarSign}
+      size="sm"
+      onSubmit={(event) => {
+        event.preventDefault();
+        const data = new FormData(event.currentTarget);
+        onSave({
+          ...tariff,
+          perKg: Number(data.get("perKg") ?? tariff.perKg),
+          minFare: Number(data.get("min") ?? tariff.minFare),
+        });
+      }}
+      footer={
+        <>
+          <ActionButton type="button" variant="outline" onClick={onClose}>
+            Batal
+          </ActionButton>
+          <ActionButton type="submit" variant="primary">
+            Simpan tarif
+          </ActionButton>
+        </>
+      }
+    >
+      <div className="grid grid-cols-2 gap-2">
+        <div>
+          <span className="field-label">Per kg (Rp)</span>
+          <input
+            name="perKg"
+            type="number"
+            min={0}
+            defaultValue={tariff.perKg}
+            className={fieldClass}
+          />
+        </div>
+        <div>
+          <span className="field-label">Minimum (Rp)</span>
+          <input
+            name="min"
+            type="number"
+            min={0}
+            defaultValue={tariff.minFare}
+            className={fieldClass}
+          />
+        </div>
+      </div>
+    </AppDialog>
   );
 }

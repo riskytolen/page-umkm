@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { CreateOrderDialog } from "./create-order-dialog";
+import { AppSelect } from "./app-select";
 import { ActionButton, IconButton } from "./buttons";
 import { PageHeader, Panel } from "./panel";
 import { StatusBadge } from "./status-badge";
@@ -58,9 +59,6 @@ const TABS: Array<OrderStatus | "Semua"> = [
 ];
 
 const PAGE_SIZE = 10;
-
-const selectClass =
-  "h-9 rounded-full border border-line-strong bg-white px-3 text-[11px] text-ink-soft outline-none transition-colors focus:border-brand";
 
 export function OrdersView() {
   const { orders, drivers } = useJams();
@@ -196,36 +194,38 @@ export function OrdersView() {
                 className="w-full bg-transparent text-[11px] outline-none placeholder:text-[#a5aeac]"
               />
             </div>
-            <select
+            <AppSelect
               value={service}
-              onChange={(event) => {
-                setService(event.target.value);
+              onChange={(next) => {
+                setService(next);
                 setPage(1);
               }}
-              className={selectClass}
+              options={[
+                { value: "Semua", label: "Semua layanan" },
+                { value: "Frozen", label: "Frozen" },
+                { value: "Chilled", label: "Chilled" },
+              ]}
+              size="sm"
               aria-label="Filter layanan"
-            >
-              <option value="Semua">Semua layanan</option>
-              <option value="Frozen">Frozen</option>
-              <option value="Chilled">Chilled</option>
-            </select>
-            <select
+              className="w-auto min-w-[150px] border-line-strong"
+            />
+            <AppSelect
               value={driver}
-              onChange={(event) => {
-                setDriver(event.target.value);
+              onChange={(next) => {
+                setDriver(next);
                 setPage(1);
               }}
-              className={selectClass}
+              options={[
+                { value: "Semua", label: "Semua driver" },
+                { value: "Belum ditugaskan", label: "Belum ditugaskan" },
+                ...assignedDrivers.flatMap(([id, name]) =>
+                  id ? [{ value: id, label: name }] : [],
+                ),
+              ]}
+              size="sm"
               aria-label="Filter driver"
-            >
-              <option value="Semua">Semua driver</option>
-              <option value="Belum ditugaskan">Belum ditugaskan</option>
-              {assignedDrivers.map(([id, name]) => (
-                <option key={id} value={id}>
-                  {name}
-                </option>
-              ))}
-            </select>
+              className="w-auto min-w-[150px] border-line-strong"
+            />
             {filtersActive ? (
               <ActionButton variant="ghost" className="h-9 px-3" onClick={resetFilters}>
                 <Filter /> Reset

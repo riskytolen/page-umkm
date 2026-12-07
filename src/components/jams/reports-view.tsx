@@ -25,6 +25,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { ActionButton } from "./buttons";
+import { AppSelect } from "./app-select";
 import { PageHeader, Panel } from "./panel";
 import { StatCard } from "./ui-kit";
 import { useJams } from "./store";
@@ -81,15 +82,17 @@ export function ReportsView() {
         description="Ringkasan performa operasional dan rekap siap ekspor."
         actions={
           <>
-            <select
+            <AppSelect
               value={period}
-              onChange={(event) => setPeriod(event.target.value)}
+              onChange={setPeriod}
+              options={[
+                { value: "7", label: "7 hari terakhir" },
+                { value: "30", label: "30 hari terakhir" },
+              ]}
               aria-label="Periode laporan"
-              className="h-9 rounded-full border border-line-strong bg-white px-3 text-[11px] text-ink-soft outline-none focus:border-brand"
-            >
-              <option value="7">7 hari terakhir</option>
-              <option value="30">30 hari terakhir</option>
-            </select>
+              size="sm"
+              className="w-auto border-line-strong"
+            />
             <ActionButton
               variant="primary"
               onClick={() =>

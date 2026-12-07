@@ -5,7 +5,6 @@ import Link from "next/link";
 import {
   Check,
   CircleAlert,
-  Clock3,
   MapPin,
   Package,
   Phone,
@@ -15,14 +14,15 @@ import {
   X,
 } from "lucide-react";
 import { Avatar } from "./avatar";
+import { AppSelect } from "./app-select";
 import { ActionButton } from "./buttons";
 import { StatusBadge } from "./status-badge";
 import { useSessionProfile } from "./session-context";
 import { useJams } from "./store";
+import { Timeline, type TimelineItem, type TimelineTone } from "./timeline";
 import { can } from "@/lib/auth/permissions";
-import { dateTimeLabel, kg, rupiah, timeLabel } from "@/lib/jams/format";
+import { dateTimeLabel, kg, rupiah } from "@/lib/jams/format";
 import type { Order } from "@/lib/jams/types";
-import { cn } from "@/lib/utils";
 
 export function OrderDetail({ order }: { order: Order }) {
   const profile = useSessionProfile();
@@ -47,12 +47,45 @@ export function OrderDetail({ order }: { order: Order }) {
   const availableDrivers = drivers.filter(
     (item) => item.fit === "Lulus" && item.status !== "Off",
   );
+  const driverOptions = availableDrivers.map((item) => {
+    const assignedVehicle = vehicles.find(
+      (vehicle) => vehicle.id === item.vehicleId,
+    );
+    return {
+      value: item.id,
+      label: item.name,
+      description: [item.area, assignedVehicle?.plate]
+        .filter(Boolean)
+        .join(" · "),
+    };
+  });
   const canAssign = ["Divalidasi", "Pickup", "Pengantaran"].includes(
     order.status,
   );
   const active = ["Menunggu", "Divalidasi", "Pickup", "Pengantaran"].includes(
     order.status,
   );
+  const timelineItems: TimelineItem[] = [...order.timeline]
+    .sort((a, b) => new Date(b.at).getTime() - new Date(a.at).getTime())
+    .map((event, index) => {
+      const label = event.label.toLowerCase();
+      const tone: TimelineTone = label.includes("batal")
+        ? "error"
+        : label.includes("kendala") || label.includes("bermasalah")
+          ? "warning"
+          : index === 0
+            ? "latest"
+            : "completed";
+
+      return {
+        id: `${event.at}-${event.label}-${index}`,
+        title: event.label,
+        description: event.detail,
+        timestamp: event.at,
+        actor: event.by,
+        tone,
+      };
+    });
 
   return (
     <div className="flex min-h-full flex-col">
@@ -147,20 +180,16 @@ export function OrderDetail({ order }: { order: Order }) {
 
           {canAssign && canManageOrders ? (
             <div className="mt-3 flex gap-2">
-              <select
+              <AppSelect
                 value={effectiveDriverId}
-                onChange={(event) => setDriverId(event.target.value)}
-                className="h-8 min-w-0 flex-1 rounded-lg border border-input bg-white px-2 text-[11px] outline-none focus:border-brand"
+                onChange={setDriverId}
+                options={driverOptions}
+                placeholder="Pilih driver…"
+                size="sm"
                 aria-label="Pilih driver"
                 disabled={pending}
-              >
-                <option value="">Pilih driver…</option>
-                {availableDrivers.map((item) => (
-                  <option key={item.id} value={item.id}>
-                    {item.name} · {item.area}
-                  </option>
-                ))}
-              </select>
+                className="h-8 min-w-0 flex-1 rounded-lg"
+              />
               <ActionButton
                 variant="subtle"
                 className="h-8 px-3 text-[11px]"
@@ -186,35 +215,11 @@ export function OrderDetail({ order }: { order: Order }) {
           </section>
         ) : null}
 
-        <section>
-          <h3 className="mb-2.5 flex items-center gap-1.5 text-[11px] font-semibold text-ink-soft">
-            <Clock3 className="size-3.5" /> Riwayat status
-          </h3>
-          <ol className="space-y-3">
-            {[...order.timeline].reverse().map((event, index) => (
-              <li key={`${event.at}-${event.label}`} className="flex gap-2.5">
-                <span className="relative flex w-3 shrink-0 justify-center">
-                  <span
-                    className={cn(
-                      "z-10 mt-1 size-2 rounded-full",
-                      index === 0 ? "bg-brand" : "bg-[#cfe0da]",
-                    )}
-                  />
-                  {index < order.timeline.length - 1 ? (
-                    <span className="absolute top-3 bottom-[-14px] w-px bg-line" />
-                  ) : null}
-                </span>
-                <div className="min-w-0 pb-0.5">
-                  <b className="block text-[11px] font-semibold">{event.label}</b>
-                  <p className="mt-0.5 text-[10px] leading-snug text-ink-muted">{event.detail}</p>
-                  <span className="mt-0.5 block text-[9px] text-[#a5aeac]">
-                    {timeLabel(event.at)} · {event.by}
-                  </span>
-                </div>
-              </li>
-            ))}
-          </ol>
-        </section>
+        <Timeline
+          items={timelineItems}
+          title="Riwayat status"
+          description="Jejak audit setiap perubahan order, driver, dan pembayaran."
+        />
 
         <section className="flex items-center justify-between rounded-xl border border-line px-3.5 py-3">
           <div className="flex items-center gap-2 text-[11px] text-ink-muted">

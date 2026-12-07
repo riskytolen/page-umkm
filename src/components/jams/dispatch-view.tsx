@@ -4,6 +4,7 @@ import { useMemo, useState, useTransition } from "react";
 import { CalendarDays, MapPin, PackageCheck, Truck, UserRound, Zap } from "lucide-react";
 import { toast } from "sonner";
 import { ActionButton } from "./buttons";
+import { AppSelect } from "./app-select";
 import { CreateOrderDialog } from "./create-order-dialog";
 import { OrderDetail } from "./order-detail";
 import { PageHeader, Panel } from "./panel";
@@ -19,7 +20,6 @@ import {
 } from "@/components/ui/sheet";
 import { kg, rupiah, timeLabel } from "@/lib/jams/format";
 import type { Order, OrderStatus } from "@/lib/jams/types";
-import { cn } from "@/lib/utils";
 
 const columns: Array<{ status: OrderStatus; title: string; hint: string }> = [
   { status: "Menunggu", title: "Perlu validasi", hint: "Cek tarif & alamat" },
@@ -275,28 +275,25 @@ function DispatchCard({
               Validasi order
             </ActionButton>
           ) : (
-            <select
+            <AppSelect
               aria-label={`Tugaskan driver untuk ${order.id}`}
               value=""
               disabled={pending}
-              onChange={(event) => {
-                const driverId = event.target.value;
+              onChange={(driverId) => {
                 if (!driverId) return;
                 startTransition(async () => {
                   await onAssign(driverId);
                 });
               }}
-              className={cn(
-                "h-7 w-full rounded-lg border border-input bg-white px-2 text-[10px] text-ink-soft outline-none focus:border-brand",
-              )}
-            >
-              <option value="">Tugaskan driver…</option>
-              {available.map((item) => (
-                <option key={item.id} value={item.id}>
-                  {item.name} · {item.area}
-                </option>
-              ))}
-            </select>
+              options={available.map((item) => ({
+                value: item.id,
+                label: item.name,
+                description: item.area,
+              }))}
+              placeholder="Tugaskan driver…"
+              size="xs"
+              className="h-7 w-full rounded-lg"
+            />
           )}
         </div>
       )}

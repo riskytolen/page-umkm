@@ -7,20 +7,12 @@ import {
   Info,
   LoaderCircle,
   MapPin,
+  PackagePlus,
   Plus,
   Snowflake,
   Thermometer,
 } from "lucide-react";
 import { toast } from "sonner";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from "@/components/ui/dialog";
 import { SERVICE_PRICING } from "@/lib/jams/data";
 import {
   MAX_DISTANCE_KM,
@@ -31,6 +23,8 @@ import {
 } from "@/lib/jams/tariff";
 import { rupiah } from "@/lib/jams/format";
 import type { PaymentMethod, ServiceType } from "@/lib/jams/types";
+import { AppDialog } from "./app-dialog";
+import { AppSelect } from "./app-select";
 import { ActionButton } from "./buttons";
 import { CreateCustomerDialog } from "./create-customer-dialog";
 import { useJams } from "./store";
@@ -83,6 +77,20 @@ export function CreateOrderDialog({
   const weightInvalid = !Number.isFinite(weight) || weight < MINIMUM_WEIGHT_KG;
 
   const fare = useMemo(() => calculateFare(weight), [weight]);
+  const customerOptions = useMemo(
+    () =>
+      activeCustomers.map((item) => ({
+        value: item.id,
+        label: item.name,
+        description: `${item.category} · ${item.area}`,
+      })),
+    [activeCustomers],
+  );
+  const windowOptions = windows.map((item) => ({
+    value: item,
+    label: item,
+    description: item === windows[1] ? "Slot paling sering dipilih" : undefined,
+  }));
 
   function reset() {
     setCustomerId(activeCustomers[0]?.id ?? "");
@@ -138,86 +146,92 @@ export function CreateOrderDialog({
   }
 
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger
-        render={
+    <AppDialog
+      open={open}
+      onOpenChange={setOpen}
+      trigger={
+        <ActionButton variant={variant} className={className} type="button">
+          <Plus />
+          {label}
+        </ActionButton>
+      }
+      title="Buat Order Baru"
+      description="Input manual untuk pesanan dari WhatsApp atau telepon. Tarif dihitung otomatis dari berat dan layanan."
+      icon={PackagePlus}
+      size="lg"
+      onSubmit={handleSubmit}
+      bodyClassName="grid gap-4 sm:grid-cols-2"
+      footer={
+        <>
           <ActionButton
-            variant={variant}
-            className={className}
             type="button"
-          />
-        }
-      >
-        <Plus />
-        {label}
-      </DialogTrigger>
-      <DialogContent className="max-h-[92dvh] gap-0 overflow-y-auto p-0 sm:max-w-[620px]">
-        <form onSubmit={handleSubmit}>
-          <DialogHeader className="border-b border-line px-5 py-4">
-            <DialogTitle className="text-[17px] font-semibold tracking-[-0.4px]">
-              Buat Order Baru
-            </DialogTitle>
-            <DialogDescription className="text-[11px] text-ink-muted">
-              Input manual untuk pesanan dari WhatsApp atau telepon. Tarif dihitung otomatis
-              dari berat dan layanan.
-            </DialogDescription>
-          </DialogHeader>
-
-          <div className="grid gap-4 px-5 py-4 sm:grid-cols-2">
-            <div className="sm:col-span-2">
-              <span className="field-label">Customer</span>
-              {activeCustomers.length ? (
-                <>
-                  <select
-                    value={selectedCustomerId}
-                    onChange={(event) => {
-                      const id = event.target.value;
-                      setCustomerId(id);
-                      const next = activeCustomers.find((item) => item.id === id);
-                      if (next) setArea(next.area);
-                    }}
-                    className={fieldClass}
-                  >
-                    {activeCustomers.map((item) => (
-                      <option key={item.id} value={item.id}>
-                        {item.name} — {item.area}
-                      </option>
-                    ))}
-                  </select>
-                  <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2">
-                    <p className="flex min-w-0 items-start gap-1.5 text-[10px] leading-snug text-ink-muted">
-                      <Info className="mt-0.5 size-3 shrink-0" />
-                      Pickup: {customer?.pickupAddress ?? "-"}
-                    </p>
-                    <CreateCustomerDialog
-                      label="Customer baru"
-                      variant="ghost"
-                      className="h-7 px-2 text-[10px]"
-                      onCreated={(created) => {
-                        setCustomerId(created.id);
-                        setArea(created.area);
-                      }}
-                    />
-                  </div>
-                </>
-              ) : (
-                <div className="rounded-xl border border-dashed border-[#dce5e2] bg-[#fbfcfc] p-3.5">
-                  <p className="text-[11px] leading-relaxed text-ink-muted">
-                    Belum ada customer. Tambahkan customer pertama untuk mulai
-                    membuat order.
-                  </p>
-                  <CreateCustomerDialog
-                    label="Tambah customer pertama"
-                    variant="subtle"
-                    className="mt-2.5 h-8 px-3 text-[11px]"
-                    onCreated={(created) => {
-                      setCustomerId(created.id);
-                      setArea(created.area);
-                    }}
-                  />
-                </div>
-              )}
+            variant="outline"
+            onClick={() => setOpen(false)}
+          >
+            Batal
+          </ActionButton>
+          <ActionButton
+            type="submit"
+            variant="primary"
+            disabled={
+              distanceError || weightInvalid || !selectedCustomerId || pending
+            }
+          >
+            {pending ? <LoaderCircle className="animate-spin" /> : <Check />}
+            {pending ? "Menyimpan..." : "Simpan order"}
+          </ActionButton>
+        </>
+      }
+    >
+      <div className="sm:col-span-2">
+        <span className="field-label">Customer</span>
+        {activeCustomers.length ? (
+          <>
+            <AppSelect
+              value={selectedCustomerId}
+              onChange={(id) => {
+                setCustomerId(id);
+                const next = activeCustomers.find((item) => item.id === id);
+                if (next) setArea(next.area);
+              }}
+              options={customerOptions}
+              placeholder="Pilih customer"
+              aria-label="Customer"
+            />
+            <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2">
+              <p className="flex min-w-0 items-start gap-1.5 text-[10px] leading-snug text-ink-muted">
+                <Info className="mt-0.5 size-3 shrink-0" />
+                Pickup: {customer?.pickupAddress ?? "-"}
+              </p>
+              <CreateCustomerDialog
+                label="Customer baru"
+                variant="ghost"
+                className="h-7 px-2 text-[10px]"
+                onCreated={(created) => {
+                  setCustomerId(created.id);
+                  setArea(created.area);
+                }}
+              />
             </div>
+          </>
+        ) : (
+          <div className="rounded-xl border border-dashed border-[#dce5e2] bg-[#fbfcfc] p-3.5">
+            <p className="text-[11px] leading-relaxed text-ink-muted">
+              Belum ada customer. Tambahkan customer pertama untuk mulai membuat
+              order.
+            </p>
+            <CreateCustomerDialog
+              label="Tambah customer pertama"
+              variant="subtle"
+              className="mt-2.5 h-8 px-3 text-[11px]"
+              onCreated={(created) => {
+                setCustomerId(created.id);
+                setArea(created.area);
+              }}
+            />
+          </div>
+        )}
+      </div>
 
             <div className="sm:col-span-2">
               <div className="mb-2 flex items-center justify-between gap-2">
@@ -377,17 +391,12 @@ export function CreateOrderDialog({
             </div>
             <div>
               <span className="field-label">Jadwal pickup</span>
-              <select
+              <AppSelect
                 value={window}
-                onChange={(event) => setWindow(event.target.value)}
-                className={fieldClass}
-              >
-                {windows.map((item) => (
-                  <option key={item} value={item}>
-                    {item}
-                  </option>
-                ))}
-              </select>
+                onChange={setWindow}
+                options={windowOptions}
+                aria-label="Jadwal pickup"
+              />
             </div>
 
             <div className="sm:col-span-2">
@@ -474,27 +483,6 @@ export function CreateOrderDialog({
                 </span>
               </div>
             </div>
-          </div>
-
-          <DialogFooter className="flex-row justify-end gap-2 border-t border-line px-5 py-3.5">
-            <ActionButton type="button" variant="outline" onClick={() => setOpen(false)}>
-              Batal
-            </ActionButton>
-            <ActionButton
-              type="submit"
-              variant="primary"
-              disabled={distanceError || weightInvalid || !selectedCustomerId || pending}
-            >
-              {pending ? (
-                <LoaderCircle className="animate-spin" />
-              ) : (
-                <Check />
-              )}
-              {pending ? "Menyimpan..." : "Simpan order"}
-            </ActionButton>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
+    </AppDialog>
   );
 }

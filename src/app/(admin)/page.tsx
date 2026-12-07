@@ -4,7 +4,6 @@ import Link from "next/link";
 import { useState } from "react";
 import {
   ArrowUpRight,
-  CalendarDays,
   CircleCheck,
   Download,
   Package,
@@ -15,6 +14,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { CreateOrderDialog } from "@/components/jams/create-order-dialog";
+import { AppDatePicker } from "@/components/jams/app-date-picker";
 import { StatusDonut, PaymentTrend } from "@/components/jams/dashboard-charts";
 import { ActionButton } from "@/components/jams/buttons";
 import { MetricCard } from "@/components/jams/metric-card";
@@ -94,16 +94,14 @@ export default function DashboardPage() {
         description="Ringkasan operasional Same Day Delivery UMKM."
         actions={
           <>
-            <label className="inline-flex h-9 cursor-pointer items-center gap-2 rounded-full border border-line-strong px-3.5 text-xs text-[#485450] transition-colors hover:bg-[#f2f8f6]">
-              <CalendarDays className="size-[15px]" />
-              <input
-                type="date"
-                aria-label="Tanggal laporan"
-                value={date}
-                onChange={(event) => setDate(event.target.value)}
-                className="w-[104px] bg-transparent text-[11px] outline-none"
-              />
-            </label>
+            <AppDatePicker
+              value={date}
+              onChange={setDate}
+              today={today}
+              aria-label="Tanggal laporan"
+              className="w-[152px]"
+              triggerClassName="rounded-full border-line-strong"
+            />
             <ActionButton
               variant="outline"
               onClick={() =>
