@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
+import { isAdminRole } from "./permissions";
 import { redirectTarget } from "./redirect";
 
 export type LoginState = {
@@ -57,7 +58,7 @@ export async function signIn(
 
   const { data: profile, error: profileError } = await supabase
     .from("profiles")
-    .select("is_active")
+    .select("is_active, role")
     .eq("id", authResult.data.user.id)
     .maybeSingle();
 
@@ -65,6 +66,14 @@ export async function signIn(
     await supabase.auth.signOut();
     return {
       error: "Akun ini tidak aktif. Hubungi Super Admin untuk akses.",
+    };
+  }
+
+  if (!isAdminRole(profile.role)) {
+    await supabase.auth.signOut();
+    return {
+      error:
+        "Akun driver hanya dapat digunakan di aplikasi Android JAMS Driver.",
     };
   }
 

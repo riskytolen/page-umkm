@@ -50,6 +50,12 @@ export interface Driver {
   rating: number;
   completedToday: number;
   isActive?: boolean;
+  authUserId?: string;
+  email?: string;
+  accountActive?: boolean;
+  mustChangePassword?: boolean;
+  lastSeenAt?: string;
+  archivedAt?: string;
 }
 
 export interface Vehicle {
@@ -208,6 +214,22 @@ export interface NewDriverInput {
   fit: FitStatus;
   vehicleId?: string;
   rating: number;
+  account?: {
+    email: string;
+    password: string;
+  };
+}
+
+export interface DriverAccountUpdateInput {
+  driverId: string;
+  name: string;
+  phone: string;
+  area: string;
+  status: DriverStatus;
+  fit: FitStatus;
+  vehicleId?: string;
+  rating: number;
+  email: string;
 }
 
 export interface NewVehicleInput {
@@ -228,4 +250,5 @@ export interface JamsData {
   orders: Order[];
   payments: Payment[];
   today: string;
+  accountManagementReady: boolean;
 }

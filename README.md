@@ -40,19 +40,24 @@ Copy-Item .env.example .env.local
 ```env
 NEXT_PUBLIC_SUPABASE_URL=https://eighhdsukeklzhysisfr.supabase.co
 NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=sb_publishable_xxxxxxxxxxxxx
+SUPABASE_SERVICE_ROLE_KEY=sb_secret_xxxxxxxxxxxxx
 ```
 
-Jangan pernah menaruh `service_role`, secret key, atau Personal Access Token
-Supabase di `.env.local` aplikasi. File `.env.local` dan `opencode.jsonc`
-sudah diabaikan Git.
+`NEXT_PUBLIC_*` aman dipakai browser. `SUPABASE_SERVICE_ROLE_KEY` **hanya**
+dipakai server action Next.js untuk membuat, mereset, menonaktifkan, dan
+menghapus akun driver. Jangan pernah memberi prefix `NEXT_PUBLIC_`, jangan
+mengirimnya ke Flutter, dan jangan commit ke Git. File `.env.local` serta
+`opencode.jsonc` sudah diabaikan Git.
 
 ## Autentikasi & role
 
 - **Supabase Auth** email/password dengan cookie session melalui `@supabase/ssr`.
 - **Pendaftaran publik dimatikan**; akun admin dibuat manual oleh Super Admin.
 - Profil admin disimpan di tabel `public.profiles` dan terhubung ke `auth.users`.
-- Role: `super_admin`, `operator`, `finance`.
-- RLS membatasi user biasa hanya dapat membaca profilnya sendiri.
+- Role panel web: `super_admin`, `operator`, `finance`.
+- Role aplikasi Android: `driver`.
+- RLS membatasi user biasa hanya dapat membaca profilnya sendiri. Driver hanya
+  dapat membaca order, customer, kendaraan, pembayaran, dan event miliknya.
 - Helper RLS berada di schema `private` agar tidak terekspos melalui PostgREST.
 - `src/proxy.ts` memperbarui session dan mengarahkan user tanpa session ke `/login`.
 - `src/app/(admin)/layout.tsx` memeriksa user, status aktif, dan permission route
@@ -64,6 +69,7 @@ sudah diabaikan Git.
 | Order | penuh | kelola | lihat |
 | Dispatch | penuh | kelola | — |
 | Driver / Kendaraan / P2H | penuh | kelola | — |
+| Akun aplikasi driver | penuh | — | — |
 | Laporan Suhu | penuh | kelola | — |
 | Customer | penuh | kelola | lihat |
 | Pembayaran | penuh | — | kelola |
@@ -91,7 +97,63 @@ update public.profiles set is_active = false where email = 'user@contoh.id';
 ```
 
 Migration database tersedia di folder
-`supabase/migrations/` (profil/role, helper privat, dan modul order).
+`supabase/migrations/` (profil/role, helper privat, modul order, dan akun driver).
+
+## Manajemen akun driver
+
+Super Admin dapat membuat akun driver langsung dari halaman **Driver** tanpa
+membuka Supabase Dashboard. Operator tetap dapat mengelola data operasional
+driver, tetapi tidak dapat membuat atau menghapus akun login.
+
+Alur:
+
+1. Jalankan migrasi `20261214000100_add_driver_app_role.sql` dan
+   `20261214000200_driver_accounts_and_rls.sql`.
+2. Tambahkan `SUPABASE_SERVICE_ROLE_KEY` pada environment server.
+3. Login sebagai Super Admin, buka **Driver → Tambah driver**.
+4. Isi data driver, lalu aktifkan **Buat akun sekarang** dan tentukan email
+   serta password awal.
+5. Driver login ke aplikasi Android dan wajib mengganti password.
+
+Tindakan akun yang tersedia:
+
+- Buat akun untuk driver yang sudah ada.
+- Ubah data operasional dan email login.
+- Reset password sementara.
+- Nonaktifkan/aktifkan akun tanpa menghapus riwayat.
+- Arsipkan driver yang memiliki riwayat order.
+- Hapus permanen hanya jika driver belum pernah memiliki order.
+
+Semua tindakan sensitif dicatat ke `public.admin_audit_logs` dan hanya dapat
+dibaca Super Admin. Penghapusan akun Auth menggunakan service role di server,
+bukan dari browser atau aplikasi Flutter.
+
+> Jika banner **Pengelolaan akun belum aktif** muncul, periksa
+> `SUPABASE_SERVICE_ROLE_KEY` dan pastikan ketiga migrasi driver sudah dijalankan.
+> Panduan langkah demi langkah tersedia di
+> [`docs/DRIVER_ACCOUNT_SETUP.md`](docs/DRIVER_ACCOUNT_SETUP.md).
+
+## Aplikasi Driver Android
+
+Aplikasi Flutter berada di folder `driver_app/` dan hanya menargetkan Android.
+Fondasi yang tersedia:
+
+- Login akun driver Supabase.
+- Wajib mengganti password sementara pada login pertama.
+- Daftar job yang ditugaskan dengan filter aktif/selesai/semua.
+- Detail pickup dan drop-off, layanan, berat, tarif, dan pembayaran.
+- Aksi `Mulai pengantaran`, `Konfirmasi diterima`, dan `Laporkan kendala`
+  melalui RPC `driver_order_action`.
+- Profil driver, kendaraan, dan logout.
+- Widget serta tema reusable yang konsisten dengan panel admin.
+
+Cara menjalankan dan build APK ada di `driver_app/README.md`. Gunakan
+publishable/anon key, **bukan** service role key.
+
+Migrasi `20261214000300_driver_app_rpc.sql` menambahkan RPC khusus driver dan
+pembaruan waktu terakhir login.
+
+
 
 ## Integrasi Order
 
@@ -116,9 +178,10 @@ verify_payment
 settle_cash
 ```
 
-RLS pada `orders`, `payments`, dan `order_events` hanya mengizinkan `SELECT`
-untuk user login. Operator tidak dapat memverifikasi pembayaran, dan Finance
-tidak dapat membuat atau mengubah status operasional order.
+RLS pada `orders`, `payments`, dan `order_events` membatasi akses ke role
+admin yang berwenang atau driver yang ditugaskan pada order tersebut. Operator
+tidak dapat memverifikasi pembayaran, dan Finance tidak dapat membuat atau
+mengubah status operasional order.
 
 ### Menjalankan order pertama
 
@@ -207,6 +270,9 @@ src/
 │  │  ├─ app-dialog.tsx         # modal form reusable
 │  │  ├─ app-select.tsx         # dropdown custom reusable
 │  │  ├─ app-date-picker.tsx    # kalender custom reusable
+│  │  ├─ confirm-dialog.tsx     # konfirmasi tindakan sensitif
+│  │  ├─ form-field.tsx         # field, password, dan section reusable
+│  │  ├─ driver-account-*.tsx   # pengelolaan akun driver
 │  │  ├─ timeline.tsx           # timeline audit reusable
 │  │  ├─ orders-view.tsx dispatch-view.tsx …
 │  │  └─ ui-kit.tsx            # tabel, tab filter, stat card
@@ -219,6 +285,7 @@ src/
 │  │  └─ server.ts             # getAdminProfile / requireAdminProfile
 │  ├─ supabase/
 │  │  ├─ client.ts server.ts   # browser & server client
+│  │  ├─ admin.ts              # service role khusus akun driver
 │  │  ├─ proxy.ts              # refresh session
 │  │  ├─ env.ts
 │  │  └─ database.types.ts
@@ -230,7 +297,8 @@ src/
 │  │  └─ tariff.ts format.ts   # tarif & format
 │  └─ utils.ts                 # cn()
 ├─ proxy.ts                    # redirect optimistic + refresh cookie
-supabase/migrations/           # profiles, helper privat, order management
+supabase/migrations/           # profiles, helper privat, order, akun driver, RPC driver
+driver_app/                    # aplikasi Flutter Android untuk driver
 ```
 
 ## Alur yang bisa dicoba
@@ -254,11 +322,15 @@ halaman di-refresh.
 
 - Modul Order, customer, driver, kendaraan, dan pembayaran sudah persisten di
   Supabase.
+- Aplikasi driver Android sudah memiliki fondasi login, daftar job, detail, dan
+  transisi status. Fit to Work, P2H, foto bukti, GPS, cold-chain check, offline
+  queue, dan push notification masih tahap berikutnya.
 - Modul P2H, laporan suhu, dan sebagian grafik laporan masih memakai data demo.
 - Export, unduh laporan, unggah foto, dan integrasi eksternal masih simulasi toast.
 - Status pembayaran transfer/QRIS dapat diverifikasi langsung oleh Finance
   setelah dana dicek manual; belum ada upload bukti transfer.
-- Manajemen pengguna dan reset password masih dilakukan melalui Supabase Dashboard.
+- Akun Super Admin, Operator, dan Finance masih dikelola melalui Supabase
+  Dashboard. Akun driver dikelola dari halaman Driver oleh Super Admin.
 - Leaked Password Protection belum aktif karena keterbatasan plan Supabase.
 
 ## Langkah berikutnya

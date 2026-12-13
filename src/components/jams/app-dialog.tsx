@@ -27,6 +27,7 @@ export function AppDialog({
   title,
   description,
   icon: Icon,
+  iconTone = "brand",
   size = "md",
   children,
   footer,
@@ -35,6 +36,7 @@ export function AppDialog({
   bodyClassName,
   footerClassName,
   contentClassName,
+  overlayClassName,
   className,
 }: {
   open?: boolean;
@@ -43,6 +45,7 @@ export function AppDialog({
   title: string;
   description?: string;
   icon?: LucideIcon;
+  iconTone?: "brand" | "amber" | "danger";
   size?: keyof typeof sizeClasses;
   children: ReactNode;
   footer?: ReactNode;
@@ -51,6 +54,7 @@ export function AppDialog({
   bodyClassName?: string;
   footerClassName?: string;
   contentClassName?: string;
+  overlayClassName?: string;
   className?: string;
 }) {
   const body = (
@@ -80,6 +84,7 @@ export function AppDialog({
       {trigger ? <DialogTrigger render={trigger} /> : null}
       <DialogContent
         showCloseButton={false}
+        overlayClassName={overlayClassName}
         className={cn(
           "max-h-[92dvh] gap-0 overflow-hidden border-0 bg-white p-0 shadow-[0_24px_80px_-24px_rgba(18,53,45,0.35)] ring-1 ring-[#dfe8e5]",
           sizeClasses[size],
@@ -99,7 +104,16 @@ export function AppDialog({
             <header className="shrink-0 border-b border-line px-5 py-4">
               <div className="flex items-start gap-3">
                 {Icon ? (
-                  <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-brand-soft text-brand-deep">
+                  <span
+                    className={cn(
+                      "grid size-9 shrink-0 place-items-center rounded-xl",
+                      iconTone === "danger"
+                        ? "bg-danger-soft text-danger"
+                        : iconTone === "amber"
+                          ? "bg-warn-soft text-[#a87a1c]"
+                          : "bg-brand-soft text-brand-deep",
+                    )}
+                  >
                     <Icon className="size-4" />
                   </span>
                 ) : null}

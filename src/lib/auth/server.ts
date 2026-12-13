@@ -3,7 +3,7 @@ import "server-only";
 import { cache } from "react";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
-import type { AdminProfile } from "./permissions";
+import { isAdminRole, type AdminProfile } from "./permissions";
 
 export const getAdminProfile = cache(async (): Promise<AdminProfile | null> => {
   const supabase = await createClient();
@@ -21,6 +21,7 @@ export const getAdminProfile = cache(async (): Promise<AdminProfile | null> => {
     .maybeSingle();
 
   if (profileError || !profile || !profile.is_active) return null;
+  if (!isAdminRole(profile.role)) return null;
 
   return {
     id: profile.id,

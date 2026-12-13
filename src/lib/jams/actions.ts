@@ -1,9 +1,11 @@
 "use server";
 
 import { z } from "zod";
-import type { AdminPermission } from "@/lib/auth/permissions";
+import type { AdminPermission, AdminProfile } from "@/lib/auth/permissions";
 import { can } from "@/lib/auth/permissions";
 import { getAdminProfile } from "@/lib/auth/server";
+import { createAdminClient, isAdminClientConfigured } from "@/lib/supabase/admin";
+import type { Json } from "@/lib/supabase/database.types";
 import { createClient } from "@/lib/supabase/server";
 import {
   fetchOrderBundle,
@@ -14,6 +16,7 @@ import {
 import type {
   Customer,
   Driver,
+  DriverAccountUpdateInput,
   DriverStatus,
   NewCustomerInput,
   NewDriverInput,
@@ -144,6 +147,21 @@ const vehicleInputSchema = z.object({
   note: z.string().trim().max(1000).optional().nullable(),
 });
 
+const accountCredentialsSchema = z.object({
+  email: z
+    .string()
+    .trim()
+    .toLowerCase()
+    .email("Email akun tidak valid.")
+    .max(200, "Email terlalu panjang."),
+  password: z
+    .string()
+    .min(8, "Password minimal 8 karakter.")
+    .max(72, "Password maksimal 72 karakter.")
+    .regex(/[A-Za-z]/, "Password harus mengandung huruf.")
+    .regex(/[0-9]/, "Password harus mengandung angka."),
+});
+
 const driverInputSchema = z.object({
   name: z.string().trim().min(1, "Nama driver wajib diisi.").max(160),
   phone: z.string().trim().min(1, "Nomor telepon wajib diisi.").max(40),
@@ -152,6 +170,24 @@ const driverInputSchema = z.object({
   fit: z.enum(["Lulus", "Menunggu", "Tidak lulus", "Belum"]).default("Lulus"),
   vehicleId: z.string().uuid("Kendaraan tidak valid.").optional().nullable(),
   rating: z.coerce.number().min(0).max(5).default(5),
+  account: accountCredentialsSchema.optional(),
+});
+
+const driverAccountUpdateSchema = z.object({
+  driverId: z.string().uuid("Driver tidak valid."),
+  name: z.string().trim().min(1, "Nama driver wajib diisi.").max(160),
+  phone: z.string().trim().min(1, "Nomor telepon wajib diisi.").max(40),
+  area: z.string().trim().min(1, "Area wajib diisi.").max(120),
+  status: z.enum(["Aktif", "Istirahat", "Off"]),
+  fit: z.enum(["Lulus", "Menunggu", "Tidak lulus", "Belum"]),
+  vehicleId: z.string().uuid("Kendaraan tidak valid.").optional().nullable(),
+  rating: z.coerce.number().min(0).max(5),
+  email: z
+    .string()
+    .trim()
+    .toLowerCase()
+    .email("Email akun tidak valid.")
+    .max(200, "Email terlalu panjang."),
 });
 
 export async function createCustomer(
@@ -219,6 +255,118 @@ export async function createVehicle(
   return { ok: true, data: mapVehicle(data) };
 }
 
+type AdminClient = ReturnType<typeof createAdminClient>;
+
+function authFailure(
+  error: { message?: string } | null,
+  fallback: string,
+): ActionResult<never> {
+  const message = error?.message ?? "";
+  if (/already|registered|exists/i.test(message)) {
+    return failure("Email sudah digunakan akun lain.");
+  }
+  if (/password/i.test(message)) {
+    return failure("Password tidak memenuhi ketentuan keamanan.");
+  }
+  if (/rate limit|too many/i.test(message)) {
+    return failure("Terlalu banyak permintaan. Coba lagi beberapa saat lagi.");
+  }
+  return failure(fallback);
+}
+
+async function authorizeAccountManager(): Promise<AdminProfile | null> {
+  const profile = await getAdminProfile();
+  if (!profile || !can(profile.role, "driver.account.manage")) return null;
+  return profile;
+}
+
+function jsonValue(value: unknown): Json {
+  return JSON.parse(JSON.stringify(value)) as Json;
+}
+
+async function writeDriverAudit(
+  admin: AdminClient,
+  actor: AdminProfile,
+  entry: {
+    action: string;
+    driverId: string;
+    previous?: unknown;
+    next?: unknown;
+  },
+) {
+  const { error } = await admin.from("admin_audit_logs").insert({
+    actor_id: actor.id,
+    actor_name: actor.fullName,
+    action: entry.action,
+    target_type: "driver",
+    target_id: entry.driverId,
+    previous_data: entry.previous ? jsonValue(entry.previous) : null,
+    new_data: entry.next ? jsonValue(entry.next) : null,
+  });
+
+  if (error) {
+    console.error("Gagal menulis audit akun driver:", error.message);
+  }
+}
+
+async function upsertDriverProfile(
+  admin: AdminClient,
+  authUserId: string,
+  email: string,
+  fullName: string,
+) {
+  return admin
+    .from("profiles")
+    .upsert({
+      id: authUserId,
+      email,
+      full_name: fullName,
+      role: "driver",
+      is_active: true,
+      disabled_at: null,
+      must_change_password: true,
+    })
+    .select("*")
+    .single();
+}
+
+async function deleteAuthUserQuietly(admin: AdminClient, userId: string) {
+  try {
+    await admin.auth.admin.deleteUser(userId);
+  } catch {
+    // Akun Auth yatim dapat dibersihkan manual dari dashboard Supabase.
+  }
+}
+
+async function loadDriverWithProfile(admin: AdminClient, driverId: string) {
+  const { data: driver, error } = await admin
+    .from("drivers")
+    .select("*")
+    .eq("id", driverId)
+    .maybeSingle();
+
+  if (error || !driver) {
+    return { driver: null, profile: null, error: error ?? null };
+  }
+
+  if (!driver.auth_user_id) {
+    return { driver, profile: null, error: null };
+  }
+
+  const { data: profile, error: profileError } = await admin
+    .from("profiles")
+    .select("*")
+    .eq("id", driver.auth_user_id)
+    .maybeSingle();
+
+  return {
+    driver,
+    profile: profile ?? null,
+    error: profileError ?? null,
+  };
+}
+
+
 export async function createDriver(
   input: NewDriverInput,
 ): Promise<ActionResult<Driver>> {
@@ -228,6 +376,80 @@ export async function createDriver(
   const parsed = driverInputSchema.safeParse(input);
   if (!parsed.success) {
     return failure(parsed.error.issues[0]?.message ?? "Data driver tidak valid.");
+  }
+
+  if (parsed.data.account) {
+    const manager = await authorizeAccountManager();
+    if (!manager) {
+      return failure("Hanya Super Admin yang dapat membuat akun driver.");
+    }
+    if (!isAdminClientConfigured()) {
+      return failure(
+        "Pengelolaan akun belum aktif. Tambahkan SUPABASE_SERVICE_ROLE_KEY di server.",
+      );
+    }
+
+    const admin = createAdminClient();
+    const authResult = await admin.auth.admin.createUser({
+      email: parsed.data.account.email,
+      password: parsed.data.account.password,
+      email_confirm: true,
+      user_metadata: {
+        full_name: parsed.data.name,
+        role: "driver",
+      },
+    });
+
+    if (authResult.error || !authResult.data.user) {
+      return authFailure(authResult.error, "Gagal membuat akun login driver.");
+    }
+
+    const authUser = authResult.data.user;
+    const profileResult = await upsertDriverProfile(
+      admin,
+      authUser.id,
+      parsed.data.account.email,
+      parsed.data.name,
+    );
+
+    if (profileResult.error || !profileResult.data) {
+      await deleteAuthUserQuietly(admin, authUser.id);
+      return databaseFailure(
+        profileResult.error,
+        "Gagal menyiapkan profil driver.",
+      );
+    }
+
+    const { data, error } = await admin
+      .from("drivers")
+      .insert({
+        name: parsed.data.name,
+        phone: parsed.data.phone,
+        area: parsed.data.area,
+        status: parsed.data.status,
+        fit: parsed.data.fit,
+        vehicle_id: parsed.data.vehicleId || null,
+        rating: parsed.data.rating,
+        auth_user_id: authUser.id,
+      })
+      .select("*")
+      .single();
+
+    if (error || !data) {
+      await deleteAuthUserQuietly(admin, authUser.id);
+      return databaseFailure(error, "Gagal menyimpan data driver.");
+    }
+
+    await writeDriverAudit(admin, manager, {
+      action: "driver_account.create",
+      driverId: data.id,
+      next: {
+        ...data,
+        email: parsed.data.account.email,
+      },
+    });
+
+    return { ok: true, data: mapDriver(data, profileResult.data) };
   }
 
   const supabase = await createClient();
@@ -250,6 +472,95 @@ export async function createDriver(
   }
 
   return { ok: true, data: mapDriver(data) };
+}
+
+export async function createDriverAccount(
+  driverId: string,
+  email: string,
+  password: string,
+): Promise<ActionResult<Driver>> {
+  const manager = await authorizeAccountManager();
+  if (!manager) {
+    return failure("Hanya Super Admin yang dapat membuat akun driver.");
+  }
+  if (!isAdminClientConfigured()) {
+    return failure(
+      "Pengelolaan akun belum aktif. Tambahkan SUPABASE_SERVICE_ROLE_KEY di server.",
+    );
+  }
+
+  const parsed = accountCredentialsSchema.safeParse({ email, password });
+  const parsedId = z.string().uuid("Driver tidak valid.").safeParse(driverId);
+  if (!parsed.success || !parsedId.success) {
+    return failure(
+      parsed.success
+        ? "Driver tidak valid."
+        : (parsed.error.issues[0]?.message ?? "Data akun tidak valid."),
+    );
+  }
+
+  const admin = createAdminClient();
+  const bundle = await loadDriverWithProfile(admin, parsedId.data);
+  if (bundle.error || !bundle.driver) {
+    return databaseFailure(bundle.error, "Driver tidak ditemukan.");
+  }
+  if (bundle.driver.auth_user_id) {
+    return failure("Driver ini sudah memiliki akun login.");
+  }
+  if (!bundle.driver.is_active || bundle.driver.archived_at) {
+    return failure("Aktifkan kembali driver sebelum membuat akun.");
+  }
+
+  const authResult = await admin.auth.admin.createUser({
+    email: parsed.data.email,
+    password: parsed.data.password,
+    email_confirm: true,
+    user_metadata: {
+      full_name: bundle.driver.name,
+      role: "driver",
+    },
+  });
+
+  if (authResult.error || !authResult.data.user) {
+    return authFailure(authResult.error, "Gagal membuat akun login driver.");
+  }
+
+  const authUser = authResult.data.user;
+  const profileResult = await upsertDriverProfile(
+    admin,
+    authUser.id,
+    parsed.data.email,
+    bundle.driver.name,
+  );
+
+  if (profileResult.error || !profileResult.data) {
+    await deleteAuthUserQuietly(admin, authUser.id);
+    return databaseFailure(
+      profileResult.error,
+      "Gagal menyiapkan profil driver.",
+    );
+  }
+
+  const { data, error } = await admin
+    .from("drivers")
+    .update({ auth_user_id: authUser.id })
+    .eq("id", bundle.driver.id)
+    .select("*")
+    .single();
+
+  if (error || !data) {
+    await deleteAuthUserQuietly(admin, authUser.id);
+    return databaseFailure(error, "Gagal menghubungkan akun ke driver.");
+  }
+
+  await writeDriverAudit(admin, manager, {
+    action: "driver_account.link",
+    driverId: data.id,
+    previous: { auth_user_id: null },
+    next: { auth_user_id: authUser.id, email: parsed.data.email },
+  });
+
+  return { ok: true, data: mapDriver(data, profileResult.data) };
 }
 
 export async function setDriverStatus(
@@ -279,6 +590,512 @@ export async function setDriverStatus(
 
   return { ok: true, data: mapDriver(data) };
 }
+
+export async function updateDriverAccount(
+  input: DriverAccountUpdateInput,
+): Promise<ActionResult<Driver>> {
+  const manager = await authorizeAccountManager();
+  if (!manager) {
+    return failure("Hanya Super Admin yang dapat mengubah akun driver.");
+  }
+  if (!isAdminClientConfigured()) {
+    return failure(
+      "Pengelolaan akun belum aktif. Tambahkan SUPABASE_SERVICE_ROLE_KEY di server.",
+    );
+  }
+
+  const parsed = driverAccountUpdateSchema.safeParse(input);
+  if (!parsed.success) {
+    return failure(parsed.error.issues[0]?.message ?? "Data akun tidak valid.");
+  }
+
+  const admin = createAdminClient();
+  const bundle = await loadDriverWithProfile(admin, parsed.data.driverId);
+  if (bundle.error || !bundle.driver) {
+    return databaseFailure(bundle.error, "Driver tidak ditemukan.");
+  }
+  if (!bundle.profile || !bundle.driver.auth_user_id) {
+    return failure("Driver belum memiliki akun login. Buat akun terlebih dahulu.");
+  }
+  if (bundle.driver.archived_at) {
+    return failure("Pulihkan driver dari arsip sebelum mengubah akun.");
+  }
+
+  const authResult = await admin.auth.admin.updateUserById(
+    bundle.driver.auth_user_id,
+    {
+      email: parsed.data.email,
+      email_confirm: true,
+      user_metadata: {
+        full_name: parsed.data.name,
+        role: "driver",
+      },
+    },
+  );
+
+  if (authResult.error) {
+    return authFailure(authResult.error, "Gagal memperbarui email akun driver.");
+  }
+
+  const profileResult = await admin
+    .from("profiles")
+    .update({
+      email: parsed.data.email,
+      full_name: parsed.data.name,
+    })
+    .eq("id", bundle.driver.auth_user_id)
+    .select("*")
+    .single();
+
+  if (profileResult.error || !profileResult.data) {
+    return databaseFailure(
+      profileResult.error,
+      "Gagal memperbarui profil driver.",
+    );
+  }
+
+  const { data, error } = await admin
+    .from("drivers")
+    .update({
+      name: parsed.data.name,
+      phone: parsed.data.phone,
+      area: parsed.data.area,
+      status: parsed.data.status,
+      fit: parsed.data.fit,
+      vehicle_id: parsed.data.vehicleId || null,
+      rating: parsed.data.rating,
+    })
+    .eq("id", parsed.data.driverId)
+    .select("*")
+    .single();
+
+  if (error || !data) {
+    return databaseFailure(error, "Gagal memperbarui data driver.");
+  }
+
+  await writeDriverAudit(admin, manager, {
+    action: "driver_account.update",
+    driverId: data.id,
+    previous: {
+      driver: bundle.driver,
+      profile: bundle.profile,
+    },
+    next: {
+      driver: data,
+      profile: profileResult.data,
+    },
+  });
+
+  return { ok: true, data: mapDriver(data, profileResult.data) };
+}
+
+async function activeOrderCount(admin: AdminClient, driverId: string) {
+  const { data, error } = await admin
+    .from("orders")
+    .select("id")
+    .eq("driver_id", driverId)
+    .in("status", ["Menunggu", "Divalidasi", "Pickup", "Pengantaran"]);
+
+  return { count: data?.length ?? 0, error };
+}
+
+export async function setDriverAccountActive(
+  driverId: string,
+  active: boolean,
+): Promise<ActionResult<Driver>> {
+  const manager = await authorizeAccountManager();
+  if (!manager) {
+    return failure("Hanya Super Admin yang dapat mengubah status akun driver.");
+  }
+  if (!isAdminClientConfigured()) {
+    return failure(
+      "Pengelolaan akun belum aktif. Tambahkan SUPABASE_SERVICE_ROLE_KEY di server.",
+    );
+  }
+
+  const parsedId = z.string().uuid("Driver tidak valid.").safeParse(driverId);
+  if (!parsedId.success) return failure("Driver tidak valid.");
+
+  const admin = createAdminClient();
+  const bundle = await loadDriverWithProfile(admin, parsedId.data);
+  if (bundle.error || !bundle.driver) {
+    return databaseFailure(bundle.error, "Driver tidak ditemukan.");
+  }
+  if (!bundle.profile || !bundle.driver.auth_user_id) {
+    return failure("Driver belum memiliki akun login.");
+  }
+  if (bundle.driver.archived_at) {
+    return failure("Driver berada di arsip. Pulihkan terlebih dahulu.");
+  }
+
+  if (!active) {
+    const activeOrders = await activeOrderCount(admin, bundle.driver.id);
+    if (activeOrders.error) {
+      return databaseFailure(
+        activeOrders.error,
+        "Gagal memeriksa order aktif driver.",
+      );
+    }
+    if (activeOrders.count > 0) {
+      return failure(
+        "Driver masih memiliki order aktif. Selesaikan atau pindahkan order terlebih dahulu.",
+      );
+    }
+  }
+
+  const authResult = await admin.auth.admin.updateUserById(
+    bundle.driver.auth_user_id,
+    { ban_duration: active ? "none" : "876000h" },
+  );
+  if (authResult.error) {
+    return authFailure(authResult.error, "Gagal mengubah akses login driver.");
+  }
+
+  const profileResult = await admin
+    .from("profiles")
+    .update({
+      is_active: active,
+      disabled_at: active ? null : new Date().toISOString(),
+    })
+    .eq("id", bundle.driver.auth_user_id)
+    .select("*")
+    .single();
+
+  if (profileResult.error || !profileResult.data) {
+    return databaseFailure(
+      profileResult.error,
+      "Gagal memperbarui status akun driver.",
+    );
+  }
+
+  const { data, error } = await admin
+    .from("drivers")
+    .update({
+      is_active: active,
+      status: active
+        ? bundle.driver.status === "Off"
+          ? "Aktif"
+          : bundle.driver.status
+        : "Off",
+    })
+    .eq("id", bundle.driver.id)
+    .select("*")
+    .single();
+
+  if (error || !data) {
+    return databaseFailure(error, "Gagal memperbarui status driver.");
+  }
+
+  await writeDriverAudit(admin, manager, {
+    action: active ? "driver_account.enable" : "driver_account.disable",
+    driverId: data.id,
+    previous: {
+      is_active: bundle.driver.is_active,
+      profile_active: bundle.profile.is_active,
+    },
+    next: {
+      is_active: data.is_active,
+      profile_active: profileResult.data.is_active,
+    },
+  });
+
+  return { ok: true, data: mapDriver(data, profileResult.data) };
+}
+
+export async function archiveDriverAccount(
+  driverId: string,
+): Promise<ActionResult<Driver>> {
+  const manager = await authorizeAccountManager();
+  if (!manager) {
+    return failure("Hanya Super Admin yang dapat mengarsipkan driver.");
+  }
+  if (!isAdminClientConfigured()) {
+    return failure(
+      "Pengelolaan akun belum aktif. Tambahkan SUPABASE_SERVICE_ROLE_KEY di server.",
+    );
+  }
+
+  const parsedId = z.string().uuid("Driver tidak valid.").safeParse(driverId);
+  if (!parsedId.success) return failure("Driver tidak valid.");
+
+  const admin = createAdminClient();
+  const bundle = await loadDriverWithProfile(admin, parsedId.data);
+  if (bundle.error || !bundle.driver) {
+    return databaseFailure(bundle.error, "Driver tidak ditemukan.");
+  }
+
+  const activeOrders = await activeOrderCount(admin, bundle.driver.id);
+  if (activeOrders.error) {
+    return databaseFailure(
+      activeOrders.error,
+      "Gagal memeriksa order aktif driver.",
+    );
+  }
+  if (activeOrders.count > 0) {
+    return failure(
+      "Driver masih memiliki order aktif. Selesaikan atau pindahkan order terlebih dahulu.",
+    );
+  }
+
+  if (bundle.driver.auth_user_id) {
+    const authResult = await admin.auth.admin.updateUserById(
+      bundle.driver.auth_user_id,
+      { ban_duration: "876000h" },
+    );
+    if (authResult.error) {
+      return authFailure(authResult.error, "Gagal menonaktifkan akses login.");
+    }
+  }
+
+  if (bundle.driver.auth_user_id) {
+    const profileResult = await admin
+      .from("profiles")
+      .update({
+        is_active: false,
+        disabled_at: new Date().toISOString(),
+      })
+      .eq("id", bundle.driver.auth_user_id);
+
+    if (profileResult.error) {
+      return databaseFailure(
+        profileResult.error,
+        "Gagal menonaktifkan profil driver.",
+      );
+    }
+  }
+
+  const { data, error } = await admin
+    .from("drivers")
+    .update({
+      is_active: false,
+      archived_at: new Date().toISOString(),
+      status: "Off",
+    })
+    .eq("id", bundle.driver.id)
+    .select("*")
+    .single();
+
+  if (error || !data) {
+    return databaseFailure(error, "Gagal mengarsipkan driver.");
+  }
+
+  await writeDriverAudit(admin, manager, {
+    action: "driver_account.archive",
+    driverId: data.id,
+    previous: bundle.driver,
+    next: data,
+  });
+
+  return { ok: true, data: mapDriver(data, bundle.profile ?? undefined) };
+}
+
+export async function restoreDriverAccount(
+  driverId: string,
+): Promise<ActionResult<Driver>> {
+  const manager = await authorizeAccountManager();
+  if (!manager) {
+    return failure("Hanya Super Admin yang dapat memulihkan driver.");
+  }
+  if (!isAdminClientConfigured()) {
+    return failure(
+      "Pengelolaan akun belum aktif. Tambahkan SUPABASE_SERVICE_ROLE_KEY di server.",
+    );
+  }
+
+  const parsedId = z.string().uuid("Driver tidak valid.").safeParse(driverId);
+  if (!parsedId.success) return failure("Driver tidak valid.");
+
+  const admin = createAdminClient();
+  const bundle = await loadDriverWithProfile(admin, parsedId.data);
+  if (bundle.error || !bundle.driver) {
+    return databaseFailure(bundle.error, "Driver tidak ditemukan.");
+  }
+
+  let profile = bundle.profile;
+  if (bundle.driver.auth_user_id) {
+    const authResult = await admin.auth.admin.updateUserById(
+      bundle.driver.auth_user_id,
+      { ban_duration: "none" },
+    );
+    if (authResult.error) {
+      return authFailure(authResult.error, "Gagal memulihkan akses login.");
+    }
+
+    const profileResult = await admin
+      .from("profiles")
+      .update({ is_active: true, disabled_at: null })
+      .eq("id", bundle.driver.auth_user_id)
+      .select("*")
+      .single();
+
+    if (profileResult.error || !profileResult.data) {
+      return databaseFailure(
+        profileResult.error,
+        "Gagal memulihkan profil driver.",
+      );
+    }
+    profile = profileResult.data;
+  }
+
+  const { data, error } = await admin
+    .from("drivers")
+    .update({
+      is_active: true,
+      archived_at: null,
+      status: "Aktif",
+    })
+    .eq("id", bundle.driver.id)
+    .select("*")
+    .single();
+
+  if (error || !data) {
+    return databaseFailure(error, "Gagal memulihkan driver.");
+  }
+
+  await writeDriverAudit(admin, manager, {
+    action: "driver_account.restore",
+    driverId: data.id,
+    previous: bundle.driver,
+    next: data,
+  });
+
+  return { ok: true, data: mapDriver(data, profile ?? undefined) };
+}
+
+export async function resetDriverPassword(
+  driverId: string,
+  password: string,
+): Promise<ActionResult<boolean>> {
+  const manager = await authorizeAccountManager();
+  if (!manager) {
+    return failure("Hanya Super Admin yang dapat mereset password driver.");
+  }
+  if (!isAdminClientConfigured()) {
+    return failure(
+      "Pengelolaan akun belum aktif. Tambahkan SUPABASE_SERVICE_ROLE_KEY di server.",
+    );
+  }
+
+  const parsedId = z.string().uuid("Driver tidak valid.").safeParse(driverId);
+  const parsedPassword = accountCredentialsSchema.shape.password.safeParse(
+    password,
+  );
+  if (!parsedId.success || !parsedPassword.success) {
+    return failure(
+      parsedPassword.success
+        ? "Driver tidak valid."
+        : (parsedPassword.error.issues[0]?.message ?? "Password tidak valid."),
+    );
+  }
+
+  const admin = createAdminClient();
+  const bundle = await loadDriverWithProfile(admin, parsedId.data);
+  if (bundle.error || !bundle.driver) {
+    return databaseFailure(bundle.error, "Driver tidak ditemukan.");
+  }
+  if (!bundle.driver.auth_user_id || !bundle.profile) {
+    return failure("Driver belum memiliki akun login.");
+  }
+
+  const authResult = await admin.auth.admin.updateUserById(
+    bundle.driver.auth_user_id,
+    { password: parsedPassword.data },
+  );
+  if (authResult.error) {
+    return authFailure(authResult.error, "Gagal mereset password driver.");
+  }
+
+  const profileResult = await admin
+    .from("profiles")
+    .update({ must_change_password: true, is_active: true })
+    .eq("id", bundle.driver.auth_user_id)
+    .select("*")
+    .single();
+
+  if (profileResult.error || !profileResult.data) {
+    return databaseFailure(
+      profileResult.error,
+      "Password berubah tetapi status profil gagal diperbarui.",
+    );
+  }
+
+  await writeDriverAudit(admin, manager, {
+    action: "driver_account.reset_password",
+    driverId: bundle.driver.id,
+    previous: { must_change_password: bundle.profile.must_change_password },
+    next: { must_change_password: true },
+  });
+
+  return { ok: true, data: true };
+}
+
+export async function deleteDriverAccount(
+  driverId: string,
+): Promise<ActionResult<boolean>> {
+  const manager = await authorizeAccountManager();
+  if (!manager) {
+    return failure("Hanya Super Admin yang dapat menghapus driver.");
+  }
+  if (!isAdminClientConfigured()) {
+    return failure(
+      "Pengelolaan akun belum aktif. Tambahkan SUPABASE_SERVICE_ROLE_KEY di server.",
+    );
+  }
+
+  const parsedId = z.string().uuid("Driver tidak valid.").safeParse(driverId);
+  if (!parsedId.success) return failure("Driver tidak valid.");
+
+  const admin = createAdminClient();
+  const bundle = await loadDriverWithProfile(admin, parsedId.data);
+  if (bundle.error || !bundle.driver) {
+    return databaseFailure(bundle.error, "Driver tidak ditemukan.");
+  }
+
+  const { count, error: orderError } = await admin
+    .from("orders")
+    .select("id", { count: "exact", head: true })
+    .eq("driver_id", bundle.driver.id);
+
+  if (orderError) {
+    return databaseFailure(orderError, "Gagal memeriksa riwayat driver.");
+  }
+
+  if ((count ?? 0) > 0) {
+    return failure(
+      "Driver memiliki riwayat order dan tidak dapat dihapus permanen. Gunakan arsip.",
+    );
+  }
+
+  await writeDriverAudit(admin, manager, {
+    action: "driver_account.delete",
+    driverId: bundle.driver.id,
+    previous: {
+      driver: bundle.driver,
+      profile: bundle.profile,
+    },
+  });
+
+  if (bundle.driver.auth_user_id) {
+    const authResult = await admin.auth.admin.deleteUser(
+      bundle.driver.auth_user_id,
+    );
+    if (authResult.error) {
+      return authFailure(authResult.error, "Gagal menghapus akun login driver.");
+    }
+  }
+
+  const { error } = await admin
+    .from("drivers")
+    .delete()
+    .eq("id", bundle.driver.id);
+
+  if (error) {
+    return databaseFailure(error, "Akun login terhapus tetapi data driver gagal dihapus.");
+  }
+
+  return { ok: true, data: true };
+}
+
 
 async function loadOrderBundle(
   supabase: Awaited<ReturnType<typeof createClient>>,

@@ -2,6 +2,7 @@ import "server-only";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/supabase/database.types";
+import { isDriverAccountSchemaReady } from "@/lib/supabase/admin";
 import type {
   Customer,
   Driver,
@@ -18,6 +19,7 @@ type VehicleRow = Database["public"]["Tables"]["vehicles"]["Row"];
 type OrderRow = Database["public"]["Tables"]["orders"]["Row"];
 type PaymentRow = Database["public"]["Tables"]["payments"]["Row"];
 type OrderEventRow = Database["public"]["Tables"]["order_events"]["Row"];
+type ProfileRow = Database["public"]["Tables"]["profiles"]["Row"];
 
 export function mapCustomer(row: CustomerRow): Customer {
   return {
@@ -32,7 +34,7 @@ export function mapCustomer(row: CustomerRow): Customer {
   };
 }
 
-export function mapDriver(row: DriverRow): Driver {
+export function mapDriver(row: DriverRow, profile?: ProfileRow): Driver {
   return {
     id: row.id,
     name: row.name,
@@ -44,6 +46,12 @@ export function mapDriver(row: DriverRow): Driver {
     rating: Number(row.rating),
     completedToday: row.completed_today,
     isActive: row.is_active,
+    authUserId: row.auth_user_id ?? undefined,
+    email: profile?.email,
+    accountActive: profile ? profile.is_active && !profile.disabled_at : undefined,
+    mustChangePassword: profile?.must_change_password,
+    lastSeenAt: profile?.last_seen_at ?? undefined,
+    archivedAt: row.archived_at ?? undefined,
   };
 }
 
@@ -136,21 +144,29 @@ export function todayJakarta() {
 export async function fetchJamsData(
   supabase: SupabaseClient<Database>,
 ): Promise<JamsData> {
-  const [customersResult, vehiclesResult, driversResult, ordersResult, eventsResult, paymentsResult] =
-    await Promise.all([
-      supabase.from("customers").select("*").order("name"),
-      supabase.from("vehicles").select("*").order("plate"),
-      supabase.from("drivers").select("*").order("name"),
-      supabase.from("orders").select("*").order("created_at", { ascending: false }),
-      supabase
-        .from("order_events")
-        .select("*")
-        .order("created_at", { ascending: true }),
-      supabase
-        .from("payments")
-        .select("*")
-        .order("created_at", { ascending: false }),
-    ]);
+  const [
+    customersResult,
+    vehiclesResult,
+    driversResult,
+    ordersResult,
+    eventsResult,
+    paymentsResult,
+    profilesResult,
+  ] = await Promise.all([
+    supabase.from("customers").select("*").order("name"),
+    supabase.from("vehicles").select("*").order("plate"),
+    supabase.from("drivers").select("*").order("name"),
+    supabase.from("orders").select("*").order("created_at", { ascending: false }),
+    supabase
+      .from("order_events")
+      .select("*")
+      .order("created_at", { ascending: true }),
+    supabase
+      .from("payments")
+      .select("*")
+      .order("created_at", { ascending: false }),
+    supabase.from("profiles").select("*"),
+  ]);
 
   const error =
     customersResult.error ||
@@ -158,7 +174,8 @@ export async function fetchJamsData(
     driversResult.error ||
     ordersResult.error ||
     eventsResult.error ||
-    paymentsResult.error;
+    paymentsResult.error ||
+    profilesResult.error;
 
   if (error) {
     throw new Error(`Gagal memuat data operasional: ${error.message}`);
@@ -170,6 +187,12 @@ export async function fetchJamsData(
     list.push(event);
     eventsByOrder.set(event.order_id, list);
   }
+
+  const profileById = new Map(
+    (profilesResult.data ?? [])
+      .filter((profile) => profile.role === "driver")
+      .map((profile) => [profile.id, profile]),
+  );
 
   const orderRows = ordersResult.data ?? [];
   const orders = orderRows.map((row) =>
@@ -183,11 +206,17 @@ export async function fetchJamsData(
 
   return {
     customers: (customersResult.data ?? []).map(mapCustomer),
-    drivers: (driversResult.data ?? []).map(mapDriver),
+    drivers: (driversResult.data ?? []).map((row) =>
+      mapDriver(
+        row,
+        row.auth_user_id ? profileById.get(row.auth_user_id) : undefined,
+      ),
+    ),
     vehicles: (vehiclesResult.data ?? []).map(mapVehicle),
     orders,
     payments,
     today: todayJakarta(),
+    accountManagementReady: await isDriverAccountSchemaReady(),
   };
 }
 

@@ -10,19 +10,27 @@ import {
 } from "react";
 import { toast } from "sonner";
 import {
+  archiveDriverAccount as archiveDriverAccountAction,
   assignDriver as assignDriverAction,
   createCustomer as createCustomerAction,
   createDriver as createDriverAction,
+  createDriverAccount as createDriverAccountAction,
   createOrder as createOrderAction,
   createVehicle as createVehicleAction,
+  deleteDriverAccount as deleteDriverAccountAction,
+  resetDriverPassword as resetDriverPasswordAction,
+  restoreDriverAccount as restoreDriverAccountAction,
+  setDriverAccountActive as setDriverAccountActiveAction,
   setDriverStatus as setDriverStatusAction,
   settleCash as settleCashAction,
   transitionOrder,
+  updateDriverAccount as updateDriverAccountAction,
   verifyPayment as verifyPaymentAction,
 } from "@/lib/jams/actions";
 import type {
   Customer,
   Driver,
+  DriverAccountUpdateInput,
   DriverStatus,
   JamsData,
   NewCustomerInput,
@@ -42,6 +50,7 @@ interface JamsContextValue {
   orders: Order[];
   payments: Payment[];
   today: string;
+  accountManagementReady: boolean;
   addOrder: (input: NewOrderInput) => Promise<Order | null>;
   setOrderStatus: (
     id: string,
@@ -59,6 +68,25 @@ interface JamsContextValue {
   addCustomer: (input: NewCustomerInput) => Promise<Customer | null>;
   addDriver: (input: NewDriverInput) => Promise<Driver | null>;
   addVehicle: (input: NewVehicleInput) => Promise<Vehicle | null>;
+  addDriverAccount: (
+    driverId: string,
+    email: string,
+    password: string,
+  ) => Promise<Driver | null>;
+  updateDriverAccount: (
+    input: DriverAccountUpdateInput,
+  ) => Promise<Driver | null>;
+  setDriverAccountActive: (
+    driverId: string,
+    active: boolean,
+  ) => Promise<Driver | null>;
+  archiveDriver: (driverId: string) => Promise<Driver | null>;
+  restoreDriver: (driverId: string) => Promise<Driver | null>;
+  resetDriverPassword: (
+    driverId: string,
+    password: string,
+  ) => Promise<boolean>;
+  deleteDriver: (driverId: string) => Promise<boolean>;
 }
 
 const JamsContext = createContext<JamsContextValue | null>(null);
@@ -233,8 +261,142 @@ export function JamsProvider({
     setDrivers((current) =>
       [...current, result.data].sort((a, b) => a.name.localeCompare(b.name)),
     );
-    toast.success(`Driver ${result.data.name} ditambahkan`);
+    toast.success(
+      input.account
+        ? `Driver ${result.data.name} dan akun aplikasinya dibuat`
+        : `Driver ${result.data.name} ditambahkan`,
+    );
     return result.data;
+  }, []);
+
+  const addDriverAccount = useCallback(
+    async (driverId: string, email: string, password: string) => {
+      const result = await createDriverAccountAction(driverId, email, password);
+      if (!result.ok) {
+        toast.error("Akun driver gagal dibuat", {
+          description: result.error,
+        });
+        return null;
+      }
+
+      setDrivers((current) =>
+        current.map((driver) =>
+          driver.id === result.data.id ? result.data : driver,
+        ),
+      );
+      toast.success(`Akun ${result.data.email} berhasil dibuat`);
+      return result.data;
+    },
+    [],
+  );
+
+  const updateDriverAccount = useCallback(
+    async (input: DriverAccountUpdateInput) => {
+      const result = await updateDriverAccountAction(input);
+      if (!result.ok) {
+        toast.error("Akun driver gagal diperbarui", {
+          description: result.error,
+        });
+        return null;
+      }
+
+      setDrivers((current) =>
+        current.map((driver) =>
+          driver.id === result.data.id ? result.data : driver,
+        ),
+      );
+      toast.success("Data dan akun driver diperbarui");
+      return result.data;
+    },
+    [],
+  );
+
+  const setDriverAccountActive = useCallback(
+    async (driverId: string, active: boolean) => {
+      const result = await setDriverAccountActiveAction(driverId, active);
+      if (!result.ok) {
+        toast.error("Status akun gagal diperbarui", {
+          description: result.error,
+        });
+        return null;
+      }
+
+      setDrivers((current) =>
+        current.map((driver) =>
+          driver.id === result.data.id ? result.data : driver,
+        ),
+      );
+      toast.success(
+        active ? "Akun driver diaktifkan" : "Akun driver dinonaktifkan",
+      );
+      return result.data;
+    },
+    [],
+  );
+
+  const archiveDriver = useCallback(async (driverId: string) => {
+    const result = await archiveDriverAccountAction(driverId);
+    if (!result.ok) {
+      toast.error("Driver gagal diarsipkan", { description: result.error });
+      return null;
+    }
+
+    setDrivers((current) =>
+      current.map((driver) =>
+        driver.id === result.data.id ? result.data : driver,
+      ),
+    );
+    toast.success("Driver dipindahkan ke arsip");
+    return result.data;
+  }, []);
+
+  const restoreDriver = useCallback(async (driverId: string) => {
+    const result = await restoreDriverAccountAction(driverId);
+    if (!result.ok) {
+      toast.error("Driver gagal dipulihkan", { description: result.error });
+      return null;
+    }
+
+    setDrivers((current) =>
+      current.map((driver) =>
+        driver.id === result.data.id ? result.data : driver,
+      ),
+    );
+    toast.success("Driver berhasil dipulihkan");
+    return result.data;
+  }, []);
+
+  const resetDriverPassword = useCallback(
+    async (driverId: string, password: string) => {
+      const result = await resetDriverPasswordAction(driverId, password);
+      if (!result.ok) {
+        toast.error("Password gagal direset", { description: result.error });
+        return false;
+      }
+
+      setDrivers((current) =>
+        current.map((driver) =>
+          driver.id === driverId
+            ? { ...driver, mustChangePassword: true }
+            : driver,
+        ),
+      );
+      toast.success("Password sementara berhasil dibuat");
+      return true;
+    },
+    [],
+  );
+
+  const deleteDriver = useCallback(async (driverId: string) => {
+    const result = await deleteDriverAccountAction(driverId);
+    if (!result.ok) {
+      toast.error("Driver gagal dihapus", { description: result.error });
+      return false;
+    }
+
+    setDrivers((current) => current.filter((driver) => driver.id !== driverId));
+    toast.success("Driver dan akun login dihapus permanen");
+    return true;
   }, []);
 
   const addVehicle = useCallback(async (input: NewVehicleInput) => {
@@ -259,6 +421,7 @@ export function JamsProvider({
       orders,
       payments,
       today: initialData.today,
+      accountManagementReady: initialData.accountManagementReady,
       addOrder,
       setOrderStatus,
       assignOrder,
@@ -268,6 +431,13 @@ export function JamsProvider({
       addCustomer,
       addDriver,
       addVehicle,
+      addDriverAccount,
+      updateDriverAccount,
+      setDriverAccountActive,
+      archiveDriver,
+      restoreDriver,
+      resetDriverPassword,
+      deleteDriver,
     }),
     [
       customers,
@@ -276,6 +446,7 @@ export function JamsProvider({
       orders,
       payments,
       initialData.today,
+      initialData.accountManagementReady,
       addOrder,
       setOrderStatus,
       assignOrder,
@@ -285,6 +456,13 @@ export function JamsProvider({
       addCustomer,
       addDriver,
       addVehicle,
+      addDriverAccount,
+      updateDriverAccount,
+      setDriverAccountActive,
+      archiveDriver,
+      restoreDriver,
+      resetDriverPassword,
+      deleteDriver,
     ],
   );
 

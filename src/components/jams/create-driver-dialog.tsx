@@ -1,42 +1,27 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { LoaderCircle, Plus, UserRound } from "lucide-react";
+import { KeyRound, LoaderCircle, Plus, UserRound } from "lucide-react";
 import { ActionButton, type ButtonVariant } from "./buttons";
 import { AppDialog } from "./app-dialog";
 import { AppSelect } from "./app-select";
 import { fieldClass } from "./form-styles";
+import {
+  FormField,
+  FormSection,
+  PasswordField,
+  generateTemporaryPassword,
+} from "./form-field";
+import {
+  DRIVER_FIT_OPTIONS,
+  DRIVER_STATUS_OPTIONS,
+  driverVehicleOptions,
+} from "./driver-options";
+import { useSessionProfile } from "./session-context";
 import { useJams } from "./store";
+import { Switch } from "@/components/ui/switch";
+import { can } from "@/lib/auth/permissions";
 import type { Driver, DriverStatus, FitStatus } from "@/lib/jams/types";
-
-const statusOptions: Array<{
-  value: DriverStatus;
-  label: string;
-  description: string;
-}> = [
-  { value: "Aktif", label: "Aktif", description: "Siap menerima penugasan" },
-  {
-    value: "Istirahat",
-    label: "Istirahat",
-    description: "Sementara tidak ditugaskan",
-  },
-  { value: "Off", label: "Off", description: "Tidak masuk hari ini" },
-];
-
-const fitOptions: Array<{
-  value: FitStatus;
-  label: string;
-  description: string;
-}> = [
-  { value: "Lulus", label: "Lulus", description: "Boleh ditugaskan ke order" },
-  { value: "Menunggu", label: "Menunggu", description: "Menunggu pemeriksaan" },
-  {
-    value: "Tidak lulus",
-    label: "Tidak lulus",
-    description: "Tidak boleh ditugaskan",
-  },
-  { value: "Belum", label: "Belum", description: "Belum diperiksa" },
-];
 
 export function CreateDriverDialog({
   label = "Tambah driver",
@@ -49,7 +34,9 @@ export function CreateDriverDialog({
   className?: string;
   onCreated?: (driver: Driver) => void;
 }) {
-  const { addDriver, vehicles } = useJams();
+  const { addDriver, vehicles, accountManagementReady } = useJams();
+  const profile = useSessionProfile();
+  const canManageAccounts = can(profile.role, "driver.account.manage");
   const [open, setOpen] = useState(false);
   const [pending, startTransition] = useTransition();
   const [name, setName] = useState("");
@@ -59,21 +46,11 @@ export function CreateDriverDialog({
   const [fit, setFit] = useState<FitStatus>("Lulus");
   const [vehicleId, setVehicleId] = useState("");
   const [rating, setRating] = useState(5);
+  const [createAccount, setCreateAccount] = useState(accountManagementReady);
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
 
-  const vehicleOptions = [
-    {
-      value: "__none",
-      label: "Tanpa kendaraan",
-      description: "Driver tetap dapat ditugaskan tanpa unit",
-    },
-    ...vehicles
-      .filter((vehicle) => vehicle.isActive !== false)
-      .map((vehicle) => ({
-        value: vehicle.id,
-        label: `${vehicle.plate} · ${vehicle.type}`,
-        description: `${vehicle.capacityKg} kg${vehicle.coldChain ? " · cold chain" : ""}`,
-      })),
-  ];
+  const vehicleOptions = driverVehicleOptions(vehicles);
 
   function reset() {
     setName("");
@@ -83,6 +60,9 @@ export function CreateDriverDialog({
     setFit("Lulus");
     setVehicleId("");
     setRating(5);
+    setCreateAccount(accountManagementReady);
+    setEmail("");
+    setPassword("");
   }
 
   function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
@@ -97,6 +77,9 @@ export function CreateDriverDialog({
         fit,
         vehicleId: vehicleId || undefined,
         rating,
+        ...(canManageAccounts && createAccount
+          ? { account: { email, password } }
+          : {}),
       });
       if (!driver) return;
       setOpen(false);
@@ -116,9 +99,13 @@ export function CreateDriverDialog({
         </ActionButton>
       }
       title="Tambah Driver"
-      description="Driver dengan status Aktif dan Fit to Work Lulus dapat ditugaskan ke order."
+      description={
+        canManageAccounts
+          ? "Lengkapi data operasional. Super Admin juga dapat langsung membuatkan akun aplikasi Android."
+          : "Lengkapi data operasional driver. Akun aplikasi dibuat oleh Super Admin."
+      }
       icon={UserRound}
-      size="md"
+      size={canManageAccounts ? "lg" : "md"}
       onSubmit={handleSubmit}
       bodyClassName="grid gap-3.5 sm:grid-cols-2"
       footer={
@@ -174,7 +161,7 @@ export function CreateDriverDialog({
         <AppSelect
           value={status}
           onChange={(next) => setStatus(next as DriverStatus)}
-          options={statusOptions}
+          options={DRIVER_STATUS_OPTIONS}
           aria-label="Status driver"
         />
       </div>
@@ -183,7 +170,7 @@ export function CreateDriverDialog({
         <AppSelect
           value={fit}
           onChange={(next) => setFit(next as FitStatus)}
-          options={fitOptions}
+          options={DRIVER_FIT_OPTIONS}
           aria-label="Fit to Work"
         />
       </div>
@@ -208,6 +195,81 @@ export function CreateDriverDialog({
           className={fieldClass}
         />
       </div>
+
+      {canManageAccounts ? (
+        <FormSection
+          title="Akun aplikasi driver"
+          description="Buat akun login Supabase yang hanya dapat mengakses order milik driver ini."
+          icon={KeyRound}
+          className="sm:col-span-2"
+          tone="blue"
+        >
+          {accountManagementReady ? (
+            <>
+              <div className="flex items-center justify-between gap-3 rounded-lg bg-[#f8fbfa] px-3 py-2.5">
+                <div>
+                  <b className="block text-[11px] font-medium text-ink">
+                    Buat akun sekarang
+                  </b>
+                  <p className="mt-0.5 text-[10px] text-ink-muted">
+                    Driver wajib mengganti password saat login pertama.
+                  </p>
+                </div>
+                <Switch
+                  checked={createAccount}
+                  onCheckedChange={setCreateAccount}
+                  aria-label="Buat akun aplikasi driver"
+                  className="data-checked:bg-brand data-unchecked:bg-[#dce5e2]"
+                />
+              </div>
+
+              {createAccount ? (
+                <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                  <FormField
+                    label="Email login"
+                    hint="Gunakan email yang dapat diakses driver."
+                    required
+                  >
+                    <input
+                      type="email"
+                      value={email}
+                      onChange={(event) => setEmail(event.target.value)}
+                      className={fieldClass}
+                      placeholder="driver@jams.id"
+                      autoComplete="off"
+                      required
+                    />
+                  </FormField>
+                  <FormField
+                    label="Password awal"
+                    hint="Minimal 8 karakter, huruf dan angka."
+                    required
+                  >
+                    <PasswordField
+                      value={password}
+                      onChange={setPassword}
+                      onGenerate={() =>
+                        setPassword(generateTemporaryPassword())
+                      }
+                      autoComplete="new-password"
+                      required
+                    />
+                  </FormField>
+                </div>
+              ) : null}
+            </>
+          ) : (
+            <div className="rounded-lg border border-[#f2dfb6] bg-warn-soft/60 px-3 py-2.5 text-[10px] leading-relaxed text-[#8a6a22]">
+              Akun driver belum dapat dibuat karena{" "}
+              <code className="font-mono text-[10px]">
+                SUPABASE_SERVICE_ROLE_KEY
+              </code>{" "}
+              belum dikonfigurasi atau migrasi akun driver belum dijalankan.
+              Data driver tetap dapat disimpan tanpa akun.
+            </div>
+          )}
+        </FormSection>
+      ) : null}
     </AppDialog>
   );
 }

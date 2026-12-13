@@ -14,6 +14,43 @@ export type Database = {
   }
   public: {
     Tables: {
+      admin_audit_logs: {
+        Row: {
+          action: string
+          actor_id: string | null
+          actor_name: string
+          created_at: string
+          id: number
+          new_data: Json | null
+          previous_data: Json | null
+          target_id: string | null
+          target_type: string
+        }
+        ComputedFields: never
+        Insert: {
+          action: string
+          actor_id?: string | null
+          actor_name: string
+          created_at?: string
+          id?: never
+          new_data?: Json | null
+          previous_data?: Json | null
+          target_id?: string | null
+          target_type: string
+        }
+        Update: {
+          action?: string
+          actor_id?: string | null
+          actor_name?: string
+          created_at?: string
+          id?: never
+          new_data?: Json | null
+          previous_data?: Json | null
+          target_id?: string | null
+          target_type?: string
+        }
+        Relationships: []
+      }
       customers: {
         Row: {
           area: string
@@ -54,6 +91,8 @@ export type Database = {
       drivers: {
         Row: {
           area: string
+          archived_at: string | null
+          auth_user_id: string | null
           completed_today: number
           created_at: string
           fit: Database["public"]["Enums"]["fit_status"]
@@ -69,6 +108,8 @@ export type Database = {
         ComputedFields: never
         Insert: {
           area: string
+          archived_at?: string | null
+          auth_user_id?: string | null
           completed_today?: number
           created_at?: string
           fit?: Database["public"]["Enums"]["fit_status"]
@@ -83,6 +124,8 @@ export type Database = {
         }
         Update: {
           area?: string
+          archived_at?: string | null
+          auth_user_id?: string | null
           completed_today?: number
           created_at?: string
           fit?: Database["public"]["Enums"]["fit_status"]
@@ -308,29 +351,38 @@ export type Database = {
       profiles: {
         Row: {
           created_at: string
+          disabled_at: string | null
           email: string
           full_name: string
           id: string
           is_active: boolean
+          last_seen_at: string | null
+          must_change_password: boolean
           role: Database["public"]["Enums"]["app_role"]
           updated_at: string
         }
         ComputedFields: never
         Insert: {
           created_at?: string
+          disabled_at?: string | null
           email: string
           full_name: string
           id: string
           is_active?: boolean
+          last_seen_at?: string | null
+          must_change_password?: boolean
           role?: Database["public"]["Enums"]["app_role"]
           updated_at?: string
         }
         Update: {
           created_at?: string
+          disabled_at?: string | null
           email?: string
           full_name?: string
           id?: string
           is_active?: boolean
+          last_seen_at?: string | null
+          must_change_password?: boolean
           role?: Database["public"]["Enums"]["app_role"]
           updated_at?: string
         }
@@ -470,6 +522,50 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      driver_order_action: {
+        Args: { p_action: string; p_note?: string; p_order_code: string }
+        Returns: {
+          actual_weight_kg: number | null
+          cancelled_at: string | null
+          code: string
+          completed_at: string | null
+          created_at: string
+          created_by: string | null
+          customer_id: string
+          customer_name: string
+          distance_km: number
+          driver_id: string | null
+          fare: number
+          id: string
+          method: Database["public"]["Enums"]["payment_method"]
+          notes: string | null
+          payment_status: Database["public"]["Enums"]["payment_status"]
+          pickup_address: string
+          pickup_window: string
+          recipient_address: string
+          recipient_name: string
+          recipient_zone: string
+          service: Database["public"]["Enums"]["service_type"]
+          status: Database["public"]["Enums"]["order_status"]
+          updated_at: string
+          vehicle_id: string | null
+          weight_kg: number
+        }
+        SetofOptions: {
+          from: "*"
+          to: "orders"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      driver_touch_last_seen: {
+        Args: Record<PropertyKey, never>
+        Returns: undefined
+      }
+      driver_mark_password_changed: {
+        Args: Record<PropertyKey, never>
+        Returns: undefined
+      }
       settle_cash: {
         Args: { p_order_code: string }
         Returns: {
@@ -556,7 +652,7 @@ export type Database = {
       }
     }
     Enums: {
-      app_role: "super_admin" | "operator" | "finance"
+      app_role: "super_admin" | "operator" | "finance" | "driver"
       driver_status: "Aktif" | "Istirahat" | "Off"
       fit_status: "Lulus" | "Menunggu" | "Tidak lulus" | "Belum"
       order_status:
@@ -703,7 +799,7 @@ export type CompositeTypes<
 export const Constants = {
   public: {
     Enums: {
-      app_role: ["super_admin", "operator", "finance"],
+      app_role: ["super_admin", "operator", "finance", "driver"],
       driver_status: ["Aktif", "Istirahat", "Off"],
       fit_status: ["Lulus", "Menunggu", "Tidak lulus", "Belum"],
       order_status: [

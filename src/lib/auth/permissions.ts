@@ -20,6 +20,7 @@ export const ADMIN_PERMISSIONS = [
   "order.manage",
   "dispatch.manage",
   "driver.manage",
+  "driver.account.manage",
   "vehicle.manage",
   "p2h.manage",
   "temperature.manage",
@@ -67,6 +68,10 @@ export type AdminProfile = {
 
 export function permissionsForRole(role: AppRole): readonly AdminPermission[] {
   return rolePermissions[role];
+}
+
+export function isAdminRole(role: string): role is AppRole {
+  return (APP_ROLES as readonly string[]).includes(role);
 }
 
 export function can(role: AppRole, permission: AdminPermission) {
