@@ -23,7 +23,31 @@ void main() {
     await tester.pumpWidget(_wrap(state, const LoginScreen()));
     await tester.pumpAndSettle();
 
-    expect(find.text('Masuk ke akun driver'), findsOneWidget);
+    expect(find.text('JAMS Driver'), findsOneWidget);
+    expect(find.text('Email'), findsOneWidget);
+    expect(find.text('Password'), findsOneWidget);
+    expect(find.text('Masuk'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    state.dispose();
+  });
+
+  testWidgets('login screen tetap muat di layar kecil saat ada error', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(960, 1704);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final state = AppState()
+      ..booting = false
+      ..error = 'Email atau password salah.';
+
+    await tester.pumpWidget(_wrap(state, const LoginScreen()));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Email atau password salah.'), findsOneWidget);
     expect(find.text('Masuk'), findsOneWidget);
     expect(tester.takeException(), isNull);
 
