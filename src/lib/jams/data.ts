@@ -260,6 +260,7 @@ export const ORDERS: Order[] = ORDER_SEEDS.map((seed) => {
     fare: calculateFare(seed.actualWeightKg ?? seed.weightKg),
     method: seed.method,
     paymentStatus: seed.paymentStatus,
+    codCollectionPoint: "Drop-off",
     driverId: seed.driverId,
     vehicleId: seed.vehicleId,
     createdAt: seed.createdAt,

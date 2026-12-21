@@ -29,7 +29,16 @@ const columns: Array<{ status: OrderStatus; title: string; hint: string }> = [
 ];
 
 export function DispatchView() {
-  const { orders, drivers, vehicles, assignOrder, setOrderStatus } = useJams();
+  const {
+    orders,
+    drivers,
+    vehicles,
+    fitChecks,
+    p2hChecks,
+    today,
+    assignOrder,
+    setOrderStatus,
+  } = useJams();
   const [pending, startTransition] = useTransition();
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const selected = orders.find((order) => order.id === selectedId) ?? null;
@@ -41,23 +50,60 @@ export function DispatchView() {
     }));
   }, [orders]);
 
+  const latestFitByDriver = useMemo(() => {
+    const map = new Map<string, (typeof fitChecks)[number]>();
+    for (const check of fitChecks) {
+      if (check.operationalDate === today && !map.has(check.driverId)) {
+        map.set(check.driverId, check);
+      }
+    }
+    return map;
+  }, [fitChecks, today]);
+  const latestP2hByVehicle = useMemo(() => {
+    const map = new Map<string, (typeof p2hChecks)[number]>();
+    for (const check of p2hChecks) {
+      if (check.operationalDate === today && !map.has(check.vehicleId)) {
+        map.set(check.vehicleId, check);
+      }
+    }
+    return map;
+  }, [p2hChecks, today]);
+
+  function readiness(driver: (typeof drivers)[number]) {
+    const fit = latestFitByDriver.get(driver.id);
+    const p2h = driver.vehicleId
+      ? latestP2hByVehicle.get(driver.vehicleId)
+      : undefined;
+    if (!fit) return { ready: false, label: "Belum Fit to Work" };
+    if (!fit.passed) return { ready: false, label: "Fit to Work gagal" };
+    if (!driver.vehicleId) return { ready: false, label: "Tanpa kendaraan" };
+    if (!p2h) return { ready: false, label: "Belum P2H" };
+    if (p2h.blocked) return { ready: false, label: "P2H diblokir" };
+    return { ready: true, label: "Siap bertugas" };
+  }
+
   const activeDrivers = drivers.filter((driver) => driver.status === "Aktif");
-  const readyVehicles = vehicles.filter((vehicle) => vehicle.p2h === "Lulus");
+  const readyDrivers = activeDrivers.filter((driver) => readiness(driver).ready);
+  const activeVehicles = vehicles.filter((vehicle) => vehicle.isActive !== false);
+  const readyVehicles = activeVehicles.filter((vehicle) => {
+    const check = latestP2hByVehicle.get(vehicle.id);
+    return Boolean(check && !check.blocked);
+  });
   const unassigned = orders.filter(
     (order) => order.status === "Divalidasi" && !order.driverId,
   ).length;
 
   function autoAssign() {
     const candidates = orders.filter((order) => order.status === "Divalidasi");
-    const available = drivers.filter(
-      (driver) => driver.status === "Aktif" && driver.fit === "Lulus",
-    );
+    const available = readyDrivers;
     if (!candidates.length) {
       toast.info("Tidak ada order yang perlu ditugaskan");
       return;
     }
     if (!available.length) {
-      toast.error("Tidak ada driver aktif yang lolos Fit to Work");
+      toast.error("Belum ada driver yang siap bertugas hari ini", {
+        description: "Driver harus lulus Fit to Work dan P2H kendaraan.",
+      });
       return;
     }
 
@@ -115,14 +161,14 @@ export function DispatchView() {
         <StatCard
           label="Driver aktif"
           value={`${activeDrivers.length}/${drivers.length}`}
-          hint="Siap menerima order"
+          hint={`${readyDrivers.length} siap bertugas hari ini`}
           icon={Truck}
           tone="teal"
         />
         <StatCard
           label="Unit siap"
-          value={`${readyVehicles.length}/${vehicles.length}`}
-          hint="Lulus P2H"
+          value={`${readyVehicles.length}/${activeVehicles.length}`}
+          hint="P2H hari ini tidak diblokir"
           icon={Truck}
           tone="grape"
         />
@@ -139,17 +185,27 @@ export function DispatchView() {
             const active = orders.filter(
               (order) => order.driverId === driver.id && order.status !== "Selesai",
             ).length;
+            const state = readiness(driver);
             return (
               <div
                 key={driver.id}
-                className="flex w-[220px] shrink-0 items-center gap-2.5 rounded-xl border border-line px-3 py-2.5"
+                className="flex w-[236px] shrink-0 items-start gap-2.5 rounded-xl border border-line px-3 py-2.5"
               >
                 <Avatar name={driver.name} size="sm" />
                 <div className="min-w-0 flex-1">
                   <b className="block truncate text-[11px] font-semibold">{driver.name}</b>
                   <small className="mt-0.5 block text-[9px] text-ink-muted">
-                    {vehicle?.plate} · {active} order aktif
+                    {vehicle?.plate ?? "Tanpa kendaraan"} · {active} order aktif
                   </small>
+                  <span
+                    className={
+                      state.ready
+                        ? "mt-1 inline-block text-[9px] font-medium text-brand-deep"
+                        : "mt-1 inline-block text-[9px] font-medium text-danger"
+                    }
+                  >
+                    {state.label}
+                  </span>
                 </div>
                 <StatusBadge value={driver.status} kind="driver" dot={false} />
               </div>

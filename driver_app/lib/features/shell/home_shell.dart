@@ -5,6 +5,7 @@ import '../../state/app_state.dart';
 import '../activity/activity_screen.dart';
 import '../jobs/jobs_screen.dart';
 import '../profile/profile_screen.dart';
+import '../readiness/readiness_screen.dart';
 
 class HomeShell extends StatefulWidget {
   const HomeShell({super.key});
@@ -23,7 +24,12 @@ class _HomeShellState extends State<HomeShell> {
     return Scaffold(
       body: IndexedStack(
         index: _index,
-        children: const [JobsScreen(), ActivityScreen(), ProfileScreen()],
+        children: const [
+          JobsScreen(),
+          ReadinessScreen(),
+          ActivityScreen(),
+          ProfileScreen(),
+        ],
       ),
       bottomNavigationBar: SafeArea(
         top: false,
@@ -53,18 +59,26 @@ class _HomeShellState extends State<HomeShell> {
                 onTap: () => setState(() => _index = 0),
               ),
               _NavItem(
+                icon: Icons.health_and_safety_outlined,
+                activeIcon: Icons.health_and_safety_rounded,
+                label: 'Cek',
+                active: _index == 1,
+                badge: state.isReadyForDuty ? null : 1,
+                onTap: () => setState(() => _index = 1),
+              ),
+              _NavItem(
                 icon: Icons.history_rounded,
                 activeIcon: Icons.history_toggle_off_rounded,
                 label: 'Aktivitas',
-                active: _index == 1,
-                onTap: () => setState(() => _index = 1),
+                active: _index == 2,
+                onTap: () => setState(() => _index = 2),
               ),
               _NavItem(
                 icon: Icons.person_outline_rounded,
                 activeIcon: Icons.person_rounded,
                 label: 'Profil',
-                active: _index == 2,
-                onTap: () => setState(() => _index = 2),
+                active: _index == 3,
+                onTap: () => setState(() => _index = 3),
               ),
             ],
           ),
@@ -115,9 +129,7 @@ class _NavItem extends StatelessWidget {
                     Icon(
                       active ? activeIcon : icon,
                       size: 21,
-                      color: active
-                          ? AppColors.brandDeep
-                          : AppColors.inkMuted,
+                      color: active ? AppColors.brandDeep : AppColors.inkMuted,
                     ),
                     if (badge != null && badge! > 0)
                       Positioned(

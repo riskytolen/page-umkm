@@ -16,6 +16,7 @@ class DriverJob {
     required this.paymentStatus,
     required this.pickupWindow,
     required this.createdAt,
+    this.codCollectionPoint = 'Drop-off',
     this.notes,
   });
 
@@ -34,12 +35,14 @@ class DriverJob {
   final String method;
   final String paymentStatus;
   final String pickupWindow;
+  final String codCollectionPoint;
   final String? notes;
   final DateTime createdAt;
 
   bool get isActive => status == 'Pickup' || status == 'Pengantaran';
   bool get isCompleted => status == 'Selesai';
   bool get hasIssue => status == 'Bermasalah';
+  bool get isCod => method == 'COD';
   bool get canStartDelivery => status == 'Pickup';
   bool get canComplete => status == 'Pengantaran';
   bool get canReportIssue => isActive;
@@ -58,8 +61,8 @@ class DriverJob {
   }
 
   String get actionLabel {
-    if (canStartDelivery) return 'Mulai pengantaran';
-    if (canComplete) return 'Konfirmasi diterima';
+    if (canStartDelivery) return 'Konfirmasi pickup';
+    if (canComplete) return 'Lanjutkan pengantaran';
     if (isCompleted) return 'Order selesai';
     if (hasIssue) return 'Kendala dilaporkan';
     return 'Menunggu admin';
@@ -101,6 +104,8 @@ class DriverJob {
       method: (map['method'] as String?) ?? '-',
       paymentStatus: (map['payment_status'] as String?) ?? '-',
       pickupWindow: (map['pickup_window'] as String?) ?? '-',
+      codCollectionPoint:
+          (map['cod_collection_point'] as String?) ?? 'Drop-off',
       notes: notes == null || notes.isEmpty ? null : notes,
       createdAt:
           DateTime.tryParse((map['created_at'] as String?) ?? '')?.toLocal() ??

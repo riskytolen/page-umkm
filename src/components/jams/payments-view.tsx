@@ -15,7 +15,7 @@ import { PageHeader, Panel } from "./panel";
 import { StatusBadge } from "./status-badge";
 import { DataTable, EmptyState, FilterTabs, SearchField, StatCard, tdClass } from "./ui-kit";
 import { useJams } from "./store";
-import { dateLabel, rupiah, timeLabel } from "@/lib/jams/format";
+import { dateLabel, dateTimeLabel, rupiah, timeLabel } from "@/lib/jams/format";
 import type { PaymentStatus } from "@/lib/jams/types";
 
 const statuses: Array<PaymentStatus | "Semua"> = [
@@ -27,7 +27,7 @@ const statuses: Array<PaymentStatus | "Semua"> = [
 ];
 
 export function PaymentsView() {
-  const { payments, orders, verifyPayment, settleCash } = useJams();
+  const { payments, orders, cashReceipts, verifyPayment, settleCash } = useJams();
   const [pending, startTransition] = useTransition();
   const [tab, setTab] = useState<PaymentStatus | "Semua">("Semua");
   const [query, setQuery] = useState("");
@@ -100,8 +100,13 @@ export function PaymentsView() {
           <SearchField value={query} onChange={setQuery} placeholder="Cari order, customer, referensi..." />
         </div>
 
-        <DataTable head={["Transaksi", "Order", "Customer", "Metode", "Jumlah", "Status", "Waktu", ""]} minWidth={960}>
-          {filtered.map((payment) => (
+        <DataTable head={["Transaksi", "Order", "Customer", "Metode", "Jumlah", "Laporan driver", "Status", "Waktu", ""]} minWidth={1160}>
+          {filtered.map((payment) => {
+            const receipt = cashReceipts.find(
+              (item) => item.orderId === payment.orderId,
+            );
+            const order = orders.find((item) => item.id === payment.orderId);
+            return (
             <tr key={payment.id} className="hover:bg-[#f8fbfa]">
               <td className={tdClass}>
                 <span className="block font-semibold text-[#34433f]">{payment.reference}</span>
@@ -122,8 +127,52 @@ export function PaymentsView() {
               <td className={tdClass}>
                 <b className="text-[12px] font-semibold">{rupiah(payment.amount)}</b>
               </td>
+              <td className={`${tdClass} max-w-[220px]`}>
+                {payment.method !== "COD" ? (
+                  <span className="text-[10px] text-ink-muted">—</span>
+                ) : receipt ? (
+                  <>
+                    <b className="block text-[11px] font-semibold">
+                      {rupiah(receipt.amount)}
+                    </b>
+                    <span className="mt-0.5 block text-[9px] text-ink-muted">
+                      Titik {receipt.collectionPoint} ·{" "}
+                      {dateTimeLabel(receipt.receivedAt)}
+                    </span>
+                    <span
+                      className={
+                        receipt.amount === payment.amount
+                          ? "mt-0.5 block text-[9px] font-medium text-brand-deep"
+                          : "mt-0.5 block text-[9px] font-medium text-danger"
+                      }
+                    >
+                      {receipt.amount === payment.amount
+                        ? "Sesuai tagihan"
+                        : `Selisih ${rupiah(Math.abs(receipt.amount - payment.amount))}`}
+                      {receipt.reconciledAt ? " · sudah direkonsiliasi" : ""}
+                    </span>
+                    {receipt.note ? (
+                      <span
+                        className="mt-0.5 block truncate text-[9px] text-ink-muted"
+                        title={receipt.note}
+                      >
+                        {receipt.note}
+                      </span>
+                    ) : null}
+                  </>
+                ) : (
+                  <span className="inline-flex items-center gap-1 rounded-full bg-warn-soft px-2 py-1 text-[9px] font-medium text-[#a87a1c]">
+                    Belum ada laporan driver
+                  </span>
+                )}
+              </td>
               <td className={tdClass}>
                 <StatusBadge value={payment.status} kind="payment" />
+                {order?.codCollectionPoint && payment.method === "COD" ? (
+                  <span className="mt-1 block text-[9px] text-ink-muted">
+                    Titik {order.codCollectionPoint}
+                  </span>
+                ) : null}
               </td>
               <td className={tdClass}>
                 <span className="text-[11px]">{timeLabel(payment.date)}</span>
@@ -183,7 +232,8 @@ export function PaymentsView() {
                 )}
               </td>
             </tr>
-          ))}
+            );
+          })}
         </DataTable>
         {!filtered.length ? (
           <EmptyState

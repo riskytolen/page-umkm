@@ -17,11 +17,13 @@ import {
   createDriverAccount as createDriverAccountAction,
   createOrder as createOrderAction,
   createVehicle as createVehicleAction,
+  decideTemperatureReading as decideTemperatureReadingAction,
   deleteDriverAccount as deleteDriverAccountAction,
   resetDriverPassword as resetDriverPasswordAction,
   restoreDriverAccount as restoreDriverAccountAction,
   setDriverAccountActive as setDriverAccountActiveAction,
   setDriverStatus as setDriverStatusAction,
+  setTemperatureThreshold as setTemperatureThresholdAction,
   settleCash as settleCashAction,
   transitionOrder,
   updateDriverAccount as updateDriverAccountAction,
@@ -31,15 +33,22 @@ import type {
   Customer,
   Driver,
   DriverAccountUpdateInput,
+  DriverCashReceipt,
   DriverStatus,
+  FitToWorkCheck,
   JamsData,
   NewCustomerInput,
   NewDriverInput,
   NewOrderInput,
   NewVehicleInput,
   Order,
+  OrderProof,
   OrderStatus,
+  P2HCheck,
   Payment,
+  TemperatureDecision,
+  TemperatureReading,
+  TemperatureThreshold,
   Vehicle,
 } from "@/lib/jams/types";
 
@@ -49,6 +58,12 @@ interface JamsContextValue {
   vehicles: Vehicle[];
   orders: Order[];
   payments: Payment[];
+  fitChecks: FitToWorkCheck[];
+  p2hChecks: P2HCheck[];
+  temperatureReadings: TemperatureReading[];
+  temperatureThresholds: TemperatureThreshold[];
+  orderProofs: OrderProof[];
+  cashReceipts: DriverCashReceipt[];
   today: string;
   accountManagementReady: boolean;
   addOrder: (input: NewOrderInput) => Promise<Order | null>;
@@ -64,6 +79,17 @@ interface JamsContextValue {
   ) => Promise<boolean>;
   verifyPayment: (orderId: string) => Promise<boolean>;
   settleCash: (orderId: string) => Promise<boolean>;
+  saveTemperatureThreshold: (input: {
+    service: "Frozen" | "Chilled";
+    minC: number;
+    maxC: number;
+    note?: string;
+  }) => Promise<boolean>;
+  decideTemperature: (
+    readingId: string,
+    decision: TemperatureDecision,
+    note: string,
+  ) => Promise<boolean>;
   setDriverStatus: (id: string, status: DriverStatus) => Promise<boolean>;
   addCustomer: (input: NewCustomerInput) => Promise<Customer | null>;
   addDriver: (input: NewDriverInput) => Promise<Driver | null>;
@@ -103,6 +129,18 @@ export function JamsProvider({
   const [vehicles, setVehicles] = useState<Vehicle[]>(initialData.vehicles);
   const [orders, setOrders] = useState<Order[]>(initialData.orders);
   const [payments, setPayments] = useState<Payment[]>(initialData.payments);
+  const [fitChecks] = useState<FitToWorkCheck[]>(initialData.fitChecks);
+  const [p2hChecks] = useState<P2HCheck[]>(initialData.p2hChecks);
+  const [temperatureReadings, setTemperatureReadings] = useState<
+    TemperatureReading[]
+  >(initialData.temperatureReadings);
+  const [temperatureThresholds, setTemperatureThresholds] = useState<
+    TemperatureThreshold[]
+  >(initialData.temperatureThresholds);
+  const [orderProofs] = useState<OrderProof[]>(initialData.orderProofs);
+  const [cashReceipts, setCashReceipts] = useState<DriverCashReceipt[]>(
+    initialData.cashReceipts,
+  );
 
   const applyOrderBundle = useCallback(
     (bundle: { order: Order; payment: Payment | null }) => {
@@ -210,10 +248,99 @@ export function JamsProvider({
       }
 
       applyOrderBundle(result.data);
+      setCashReceipts((current) =>
+        current.map((receipt) =>
+          receipt.orderId === orderId && !receipt.reconciledAt
+            ? { ...receipt, reconciledAt: new Date().toISOString() }
+            : receipt,
+        ),
+      );
       toast.success(`Setoran COD ${orderId} diterima`);
       return true;
     },
     [applyOrderBundle],
+  );
+
+  const saveTemperatureThreshold = useCallback(
+    async (input: {
+      service: "Frozen" | "Chilled";
+      minC: number;
+      maxC: number;
+      note?: string;
+    }) => {
+      const result = await setTemperatureThresholdAction(input);
+      if (!result.ok) {
+        toast.error("Batas suhu gagal disimpan", { description: result.error });
+        return false;
+      }
+      setTemperatureThresholds(result.data);
+      toast.success(`Batas suhu ${input.service} diperbarui`);
+      return true;
+    },
+    [],
+  );
+
+  const decideTemperature = useCallback(
+    async (readingId: string, decision: TemperatureDecision, note: string) => {
+      const result = await decideTemperatureReadingAction(
+        readingId,
+        decision,
+        note,
+      );
+      if (!result.ok) {
+        toast.error("Keputusan suhu gagal disimpan", {
+          description: result.error,
+        });
+        return false;
+      }
+
+      const reading = temperatureReadings.find((item) => item.id === readingId);
+      setTemperatureReadings((current) =>
+        current.map((item) =>
+          item.id === readingId
+            ? {
+                ...item,
+                decision: result.data.decision,
+                decisionNote: result.data.decisionNote,
+                decidedAt: result.data.decidedAt,
+                decidedBy: result.data.decidedBy ?? undefined,
+              }
+            : item,
+        ),
+      );
+
+      if (reading) {
+        setOrders((current) =>
+          current.map((order) =>
+            order.id === reading.orderId
+              ? {
+                  ...order,
+                  timeline: [
+                    ...order.timeline,
+                    {
+                      at: result.data.decidedAt,
+                      label:
+                        decision === "Lanjut"
+                          ? "Penyimpangan suhu dilanjutkan admin"
+                          : "Penyimpangan suhu ditolak admin",
+                      detail: `Tahap ${reading.stage} · suhu ${reading.tempC}°C (ambang ${reading.minC}–${reading.maxC}°C) · ${result.data.decisionNote}`,
+                      by: result.data.decidedByName,
+                    },
+                  ],
+                }
+              : order,
+          ),
+        );
+      }
+
+      toast.success(
+        decision === "Lanjut"
+          ? "Penyimpangan suhu dilanjutkan"
+          : "Penyimpangan suhu ditolak",
+      );
+      return true;
+    },
+    [temperatureReadings],
   );
 
   const setDriverStatus = useCallback(
@@ -420,6 +547,12 @@ export function JamsProvider({
       vehicles,
       orders,
       payments,
+      fitChecks,
+      p2hChecks,
+      temperatureReadings,
+      temperatureThresholds,
+      orderProofs,
+      cashReceipts,
       today: initialData.today,
       accountManagementReady: initialData.accountManagementReady,
       addOrder,
@@ -427,6 +560,8 @@ export function JamsProvider({
       assignOrder,
       verifyPayment,
       settleCash,
+      saveTemperatureThreshold,
+      decideTemperature,
       setDriverStatus,
       addCustomer,
       addDriver,
@@ -445,6 +580,12 @@ export function JamsProvider({
       vehicles,
       orders,
       payments,
+      fitChecks,
+      p2hChecks,
+      temperatureReadings,
+      temperatureThresholds,
+      orderProofs,
+      cashReceipts,
       initialData.today,
       initialData.accountManagementReady,
       addOrder,
@@ -452,6 +593,8 @@ export function JamsProvider({
       assignOrder,
       verifyPayment,
       settleCash,
+      saveTemperatureThreshold,
+      decideTemperature,
       setDriverStatus,
       addCustomer,
       addDriver,

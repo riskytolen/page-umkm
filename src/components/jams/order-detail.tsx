@@ -16,13 +16,14 @@ import {
 import { Avatar } from "./avatar";
 import { AppSelect } from "./app-select";
 import { ActionButton } from "./buttons";
+import { EvidencePhoto } from "./evidence-photo";
 import { StatusBadge } from "./status-badge";
 import { useSessionProfile } from "./session-context";
 import { useJams } from "./store";
 import { Timeline, type TimelineItem, type TimelineTone } from "./timeline";
 import { can } from "@/lib/auth/permissions";
 import { dateTimeLabel, kg, rupiah } from "@/lib/jams/format";
-import type { Order } from "@/lib/jams/types";
+import type { Order, TemperatureReading } from "@/lib/jams/types";
 
 export function OrderDetail({ order }: { order: Order }) {
   const profile = useSessionProfile();
@@ -32,6 +33,10 @@ export function OrderDetail({ order }: { order: Order }) {
     customers,
     drivers,
     vehicles,
+    orderProofs,
+    temperatureReadings,
+    temperatureThresholds,
+    cashReceipts,
     assignOrder,
     setOrderStatus,
     verifyPayment,
@@ -44,6 +49,24 @@ export function OrderDetail({ order }: { order: Order }) {
   const customer = customers.find((item) => item.id === order.customerId);
   const driver = drivers.find((item) => item.id === order.driverId);
   const vehicle = vehicles.find((item) => item.id === order.vehicleId);
+  const pickupProof = orderProofs.find(
+    (proof) => proof.orderId === order.id && proof.type === "pickup",
+  );
+  const dropoffProof = orderProofs.find(
+    (proof) => proof.orderId === order.id && proof.type === "dropoff",
+  );
+  const initialTemperature = temperatureReadings.find(
+    (reading) => reading.orderId === order.id && reading.stage === "awal",
+  );
+  const arrivalTemperature = temperatureReadings.find(
+    (reading) => reading.orderId === order.id && reading.stage === "tiba",
+  );
+  const activeThreshold = temperatureThresholds.find(
+    (threshold) => threshold.service === order.service && !threshold.effectiveTo,
+  );
+  const cashReceipt = cashReceipts.find(
+    (receipt) => receipt.orderId === order.id,
+  );
   const availableDrivers = drivers.filter(
     (item) => item.fit === "Lulus" && item.status !== "Off",
   );
@@ -215,6 +238,82 @@ export function OrderDetail({ order }: { order: Order }) {
           </section>
         ) : null}
 
+        <section className="rounded-xl border border-line p-3.5">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[11px] font-semibold text-ink-soft">
+              Bukti &amp; pemeriksaan lapangan
+            </span>
+            {order.actualWeightKg != null &&
+            Math.abs(order.actualWeightKg - order.weightKg) > 0.001 ? (
+              <span className="rounded-full bg-warn-soft px-2 py-0.5 text-[9px] font-medium text-[#a87a1c]">
+                Selisih berat
+              </span>
+            ) : null}
+          </div>
+
+          <div className="mt-2.5 grid gap-2.5 sm:grid-cols-2">
+            <EvidenceTile
+              title="Bukti pickup"
+              photoUrl={pickupProof?.photoUrl}
+              lines={
+                pickupProof
+                  ? [
+                      `Berat aktual ${kg(pickupProof.actualWeightKg ?? 0)}`,
+                      `Dipesan ${kg(order.weightKg)}`,
+                      dateTimeLabel(pickupProof.createdAt),
+                      ...(pickupProof.note ? [pickupProof.note] : []),
+                    ]
+                  : ["Belum ada bukti pickup dari driver."]
+              }
+            />
+            <EvidenceTile
+              title="Bukti drop-off"
+              photoUrl={dropoffProof?.photoUrl}
+              lines={
+                dropoffProof
+                  ? [
+                      `Diterima oleh ${dropoffProof.recipientName ?? "-"}`,
+                      dateTimeLabel(dropoffProof.createdAt),
+                      ...(dropoffProof.note ? [dropoffProof.note] : []),
+                    ]
+                  : ["Belum ada bukti serah terima dari driver."]
+              }
+            />
+          </div>
+
+          <div className="mt-2.5 grid gap-2.5 sm:grid-cols-2">
+            <TemperatureSummary
+              label="Suhu awal"
+              reading={initialTemperature}
+            />
+            <TemperatureSummary
+              label="Suhu tiba"
+              reading={arrivalTemperature}
+            />
+          </div>
+
+          {cashReceipt ? (
+            <div className="mt-2.5 rounded-lg bg-[#f8fbfa] px-3 py-2.5 text-[10px]">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="font-medium text-ink-soft">
+                  Uang diterima driver
+                </span>
+                <b className="text-[11px]">{rupiah(cashReceipt.amount)}</b>
+              </div>
+              <p className="mt-1 text-ink-muted">
+                Titik {cashReceipt.collectionPoint} · {dateTimeLabel(cashReceipt.receivedAt)}
+                {cashReceipt.amount !== order.fare
+                  ? ` · selisih ${rupiah(Math.abs(cashReceipt.amount - order.fare))}`
+                  : " · sesuai tagihan"}
+                {cashReceipt.reconciledAt ? " · sudah direkonsiliasi Finance" : ""}
+              </p>
+              {cashReceipt.note ? (
+                <p className="mt-1 text-ink-muted">{cashReceipt.note}</p>
+              ) : null}
+            </div>
+          ) : null}
+        </section>
+
         <Timeline
           items={timelineItems}
           title="Riwayat status"
@@ -224,9 +323,9 @@ export function OrderDetail({ order }: { order: Order }) {
         <section className="flex items-center justify-between rounded-xl border border-line px-3.5 py-3">
           <div className="flex items-center gap-2 text-[11px] text-ink-muted">
             <Snowflake className="size-3.5 text-[#3974d9]" />
-            {order.service === "Frozen"
-              ? "Suhu target ≤ -18°C"
-              : "Suhu target 0 – 4°C"}
+            {activeThreshold
+              ? `Ambang ${order.service} ${activeThreshold.minC} s.d. ${activeThreshold.maxC}°C`
+              : `Batas suhu ${order.service} belum diatur admin`}
           </div>
           <Link
             href="/laporan-suhu"
@@ -292,32 +391,16 @@ export function OrderDetail({ order }: { order: Order }) {
               )
             ) : null}
             {order.status === "Pickup" ? (
-              <ActionButton
-                variant="primary"
-                className="w-full"
-                disabled={pending}
-                onClick={() =>
-                  startTransition(async () => {
-                    await setOrderStatus(order.id, "Pengantaran");
-                  })
-                }
-              >
-                <Truck /> Tandai pickup selesai
-              </ActionButton>
+              <p className="rounded-lg bg-[#f8fbfa] px-3 py-2 text-center text-[10px] leading-relaxed text-ink-muted">
+                Driver mengonfirmasi pickup dengan foto barang, berat aktual,
+                dan suhu awal dari aplikasi. Admin tidak dapat melewati bukti.
+              </p>
             ) : null}
             {order.status === "Pengantaran" ? (
-              <ActionButton
-                variant="primary"
-                className="w-full"
-                disabled={pending}
-                onClick={() =>
-                  startTransition(async () => {
-                    await setOrderStatus(order.id, "Selesai");
-                  })
-                }
-              >
-                <Check /> Tandai terkirim
-              </ActionButton>
+              <p className="rounded-lg bg-[#f8fbfa] px-3 py-2 text-center text-[10px] leading-relaxed text-ink-muted">
+                Driver mengonfirmasi drop-off dengan foto serah terima, nama
+                penerima, dan suhu tiba dari aplikasi.
+              </p>
             ) : null}
             {active && order.status !== "Menunggu" ? (
               <ActionButton
@@ -397,6 +480,76 @@ function InfoTile({
         )}
       </div>
       {hint ? <span className="mt-0.5 block text-[9px] text-[#a5aeac]">{hint}</span> : null}
+    </div>
+  );
+}
+
+function EvidenceTile({
+  title,
+  photoUrl,
+  lines,
+}: {
+  title: string;
+  photoUrl?: string;
+  lines: string[];
+}) {
+  return (
+    <div className="rounded-lg bg-[#f8fbfa] p-2.5">
+      <div className="flex items-start justify-between gap-2">
+        <span className="text-[10px] font-semibold text-ink-soft">{title}</span>
+        <EvidencePhoto url={photoUrl} label={title} />
+      </div>
+      <div className="mt-1.5 space-y-0.5 text-[10px] leading-relaxed text-ink-muted">
+        {lines.map((line, index) => (
+          <p key={`${line}-${index}`}>{line}</p>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function TemperatureSummary({
+  label,
+  reading,
+}: {
+  label: string;
+  reading?: TemperatureReading;
+}) {
+  if (!reading) {
+    return (
+      <div className="rounded-lg border border-dashed border-line px-3 py-2 text-[10px] text-ink-muted">
+        {label}: belum dicatat
+      </div>
+    );
+  }
+
+  return (
+    <div className="rounded-lg bg-[#f8fbfa] px-3 py-2.5 text-[10px]">
+      <div className="flex items-center justify-between gap-2">
+        <span className="font-semibold text-ink-soft">{label}</span>
+        <div className="flex items-center gap-1.5">
+          <b className={reading.isDeviation ? "text-danger" : "text-brand-deep"}>
+            {reading.tempC}°C
+          </b>
+          <EvidencePhoto
+            url={reading.photoUrl}
+            label={`Foto termometer ${label}`}
+            className="size-7"
+          />
+        </div>
+      </div>
+      <p className="mt-1 text-ink-muted">
+        Ambang {reading.minC} s.d. {reading.maxC}°C ·{" "}
+        {reading.isDeviation ? "Menyimpang" : "Sesuai"}
+        {reading.decision
+          ? ` · ${reading.decision} admin`
+          : reading.isDeviation
+            ? " · menunggu keputusan"
+            : ""}
+      </p>
+      {reading.decisionNote ? (
+        <p className="mt-1 text-ink-muted">Catatan admin: {reading.decisionNote}</p>
+      ) : null}
     </div>
   );
 }

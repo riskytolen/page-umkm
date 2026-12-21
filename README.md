@@ -155,6 +155,39 @@ pembaruan waktu terakhir login.
 
 
 
+## Pemeriksaan lapangan & bukti pengiriman
+
+Fitur ini menghubungkan aplikasi driver dan panel admin:
+
+- **Fit to Work** harian sebelum bertugas; hasil gagal memblokir pickup sampai
+  pemeriksaan ulang lulus. Riwayat tidak ditimpa.
+- **P2H kendaraan** per kendaraan yang dipakai. Item kritis gagal memblokir
+  perjalanan dan foto wajib untuk temuan. Checklist awal ada di tabel
+  `p2h_checklist_items` dengan versi.
+- **Suhu box** awal sebelum pickup dan suhu tiba sebelum drop-off. Admin
+  mengatur ambang minimum–maksimum Frozen/Chilled di `/laporan-suhu`; ambang
+  berversi dan snapshot tersimpan pada setiap pengukuran. Penyimpangan harus
+  diputuskan admin (Lanjut/Tolak) dengan alasan sebelum tahap berikutnya.
+- **Bukti pickup**: foto barang dan berat aktual; selisih berat ditandai tanpa
+  mengubah tarif otomatis. **Bukti drop-off**: foto serah terima, nama penerima,
+  dan suhu tiba. Transisi status hanya lewat RPC yang memeriksa bukti.
+- **Uang diterima driver** untuk order COD pada satu titik penagihan
+  (Pickup/Drop-off). Driver tidak dapat menandai Lunas; Finance memverifikasi
+  setoran di `/pembayaran`.
+- Bukti disimpan privat di bucket `jams-evidence` dengan RLS; akses admin
+  memakai signed URL berdurasi singkat.
+
+RPC terkait: `driver_work_readiness`, `driver_submit_fit_to_work`,
+`driver_submit_p2h`, `driver_submit_temperature`, `driver_confirm_pickup`,
+`driver_submit_dropoff`, `driver_record_cash_receipt`,
+`admin_set_temperature_threshold`, dan `admin_decide_temperature_reading`.
+RPC lama `driver_order_action` hanya menerima laporan kendala; aksi pickup/drop-off
+harus memakai formulir bukti.
+
+> Sebelum driver dapat mencatat suhu, admin perlu mengatur batas suhu Frozen dan
+> Chilled di `/laporan-suhu`. Tanpa ambang aktif, pencatatan suhu sengaja
+> diblokir.
+
 ## Integrasi Order
 
 Tabel utama:
@@ -325,10 +358,14 @@ halaman di-refresh.
 - Aplikasi driver Android sudah memiliki fondasi login, daftar job, detail, dan
   transisi status. Fit to Work, P2H, foto bukti, GPS, cold-chain check, offline
   queue, dan push notification masih tahap berikutnya.
-- Modul P2H, laporan suhu, dan sebagian grafik laporan masih memakai data demo.
-- Export, unduh laporan, unggah foto, dan integrasi eksternal masih simulasi toast.
+- Modul P2H dan laporan suhu sudah memakai data nyata dari aplikasi driver;
+  sebagian grafik laporan masih memakai data demo.
+- Export, unduh laporan, dan integrasi eksternal masih simulasi toast.
 - Status pembayaran transfer/QRIS dapat diverifikasi langsung oleh Finance
   setelah dana dicek manual; belum ada upload bukti transfer.
+- Foto bukti driver disimpan privat di bucket `jams-evidence`. Retensi otomatis
+  dan pembersihan file yatim belum dijadwalkan; administrator dapat mengatur
+  kebijakan retensi sebelum produksi penuh.
 - Akun Super Admin, Operator, dan Finance masih dikelola melalui Supabase
   Dashboard. Akun driver dikelola dari halaman Driver oleh Super Admin.
 - Leaked Password Protection belum aktif karena keterbatasan plan Supabase.

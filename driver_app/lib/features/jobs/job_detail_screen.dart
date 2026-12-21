@@ -11,6 +11,10 @@ import '../../core/widgets/section_title.dart';
 import '../../core/widgets/status_pill.dart';
 import '../../data/models/driver_job.dart';
 import '../../state/app_state.dart';
+import 'cash_receipt_screen.dart';
+import 'dropoff_form_screen.dart';
+import 'pickup_form_screen.dart';
+import 'temperature_form_screen.dart';
 
 class JobDetailScreen extends StatelessWidget {
   const JobDetailScreen({super.key, required this.orderCode});
@@ -97,7 +101,9 @@ class JobDetailScreen extends StatelessWidget {
                   ),
                 ],
                 const SizedBox(height: 12),
-                _PaymentCard(job: job),
+                _FieldEvidenceCard(job: job, state: state),
+                const SizedBox(height: 12),
+                _PaymentCard(job: job, state: state),
                 if (state.error != null) ...[
                   const SizedBox(height: 12),
                   _InlineError(message: state.error!),
@@ -151,10 +157,7 @@ class _JobHeader extends StatelessWidget {
           const SizedBox(height: 5),
           Text(
             '${job.serviceLabel} · ${job.weightLabel} · ${job.pickupWindow}',
-            style: const TextStyle(
-              fontSize: 11.5,
-              color: AppColors.inkMuted,
-            ),
+            style: const TextStyle(fontSize: 11.5, color: AppColors.inkMuted),
           ),
           const SizedBox(height: 14),
           Container(
@@ -233,11 +236,7 @@ class _RouteCard extends StatelessWidget {
             padding: const EdgeInsets.only(left: 15),
             child: Row(
               children: [
-                Container(
-                  width: 1,
-                  height: 24,
-                  color: AppColors.lineStrong,
-                ),
+                Container(width: 1, height: 24, color: AppColors.lineStrong),
                 const Spacer(),
               ],
             ),
@@ -487,10 +486,7 @@ class _InfoTile extends StatelessWidget {
             children: [
               Text(
                 label,
-                style: const TextStyle(
-                  fontSize: 9,
-                  color: AppColors.inkMuted,
-                ),
+                style: const TextStyle(fontSize: 9, color: AppColors.inkMuted),
               ),
               Text(
                 value,
@@ -509,65 +505,149 @@ class _InfoTile extends StatelessWidget {
   }
 }
 
-class _PaymentCard extends StatelessWidget {
-  const _PaymentCard({required this.job});
+class _FieldEvidenceCard extends StatelessWidget {
+  const _FieldEvidenceCard({required this.job, required this.state});
 
   final DriverJob job;
+  final AppState state;
 
   @override
   Widget build(BuildContext context) {
-    final statusColor = switch (job.paymentStatus) {
-      'Lunas' => AppColors.brandDeep,
-      'Belum disetor' => AppColors.warnInk,
-      _ => AppColors.danger,
-    };
+    final initial = state.readingFor(job.code, 'awal');
+    final arrival = state.readingFor(job.code, 'tiba');
+    final pickupProof = state.proofFor(job.code, 'pickup');
+    final dropoffProof = state.proofFor(job.code, 'dropoff');
 
     return AppCard(
-      child: Row(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Container(
-            width: 34,
-            height: 34,
-            decoration: BoxDecoration(
-              color: AppColors.warnSoft,
-              borderRadius: BorderRadius.circular(11),
-            ),
-            child: const Icon(
-              Icons.account_balance_wallet_outlined,
-              size: 18,
-              color: AppColors.warnInk,
-            ),
+          const SectionTitle(
+            title: 'Pemeriksaan & bukti',
+            subtitle: 'Tersimpan di server dan dapat ditinjau admin',
           ),
-          const SizedBox(width: 10),
+          const SizedBox(height: 10),
+          if (!state.isReadyForDuty && job.isActive) ...[
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: AppColors.warnSoft,
+                borderRadius: BorderRadius.circular(11),
+              ),
+              child: const Text(
+                'Kesiapan belum lengkap. Buka tab Cek untuk Fit to Work dan P2H kendaraan.',
+                style: TextStyle(
+                  fontSize: 10.5,
+                  height: 1.4,
+                  color: AppColors.warnInk,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+            const SizedBox(height: 10),
+          ],
+          _EvidenceRow(
+            label: 'Suhu awal',
+            value: initial == null
+                ? 'Belum dicatat'
+                : '${_temp(initial.tempC)}°C · ${initial.isDeviation ? 'Menyimpang (${initial.decision ?? 'menunggu admin'})' : 'Sesuai'}',
+            ok: initial?.allowed == true,
+            warning: initial == null || initial.isDeviation,
+          ),
+          _EvidenceRow(
+            label: 'Bukti pickup',
+            value: pickupProof == null
+                ? 'Belum ada'
+                : 'Berat aktual ${_kg(pickupProof.actualWeightKg ?? 0)} · foto tersimpan',
+            ok: pickupProof != null,
+            warning: pickupProof == null && job.status == 'Pickup',
+          ),
+          _EvidenceRow(
+            label: 'Suhu tiba',
+            value: arrival == null
+                ? 'Belum dicatat'
+                : '${_temp(arrival.tempC)}°C · ${arrival.isDeviation ? 'Menyimpang (${arrival.decision ?? 'menunggu admin'})' : 'Sesuai'}',
+            ok: arrival?.allowed == true,
+            warning: arrival == null || arrival.isDeviation,
+          ),
+          _EvidenceRow(
+            label: 'Bukti drop-off',
+            value: dropoffProof == null
+                ? 'Belum ada'
+                : 'Diterima ${dropoffProof.recipientName ?? '-'} · foto tersimpan',
+            ok: dropoffProof != null,
+            warning: dropoffProof == null && job.status == 'Pengantaran',
+          ),
+        ],
+      ),
+    );
+  }
+
+  String _temp(double value) => value == value.roundToDouble()
+      ? value.toStringAsFixed(0)
+      : value.toStringAsFixed(1);
+
+  String _kg(double value) =>
+      '${value.toStringAsFixed(value % 1 == 0 ? 0 : 2)} kg';
+}
+
+class _EvidenceRow extends StatelessWidget {
+  const _EvidenceRow({
+    required this.label,
+    required this.value,
+    required this.ok,
+    required this.warning,
+  });
+
+  final String label;
+  final String value;
+  final bool ok;
+  final bool warning;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = ok
+        ? AppColors.brandDeep
+        : warning
+        ? AppColors.warnInk
+        : AppColors.inkMuted;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(
+            ok
+                ? Icons.check_circle_rounded
+                : warning
+                ? Icons.schedule_rounded
+                : Icons.radio_button_unchecked_rounded,
+            size: 15,
+            color: color,
+          ),
+          const SizedBox(width: 7),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'Pembayaran ${job.method}',
+                  label,
                   style: const TextStyle(
-                    fontSize: 11.5,
+                    fontSize: 10,
                     fontWeight: FontWeight.w600,
+                    color: AppColors.inkSoft,
                   ),
                 ),
                 Text(
-                  job.method == 'COD'
-                      ? 'Konfirmasi setoran dilakukan admin.'
-                      : 'Tidak perlu menagih di lokasi.',
+                  value,
                   style: const TextStyle(
-                    fontSize: 9.5,
+                    fontSize: 10,
+                    height: 1.4,
                     color: AppColors.inkMuted,
                   ),
                 ),
               ],
-            ),
-          ),
-          Text(
-            job.paymentStatus,
-            style: TextStyle(
-              fontSize: 9.5,
-              fontWeight: FontWeight.w600,
-              color: statusColor,
             ),
           ),
         ],
@@ -576,15 +656,224 @@ class _PaymentCard extends StatelessWidget {
   }
 }
 
-class _ActionBar extends StatelessWidget {
-  const _ActionBar({required this.job, required this.state});
+class _PaymentCard extends StatelessWidget {
+  const _PaymentCard({required this.job, required this.state});
 
   final DriverJob job;
   final AppState state;
 
   @override
   Widget build(BuildContext context) {
-    final canAct = job.canStartDelivery || job.canComplete;
+    final statusColor = switch (job.paymentStatus) {
+      'Lunas' => AppColors.brandDeep,
+      'Belum disetor' => AppColors.warnInk,
+      _ => AppColors.danger,
+    };
+    final receipt = state.receiptFor(job.code);
+    final eligibleForReceipt = _canRecordReceipt(job);
+
+    return AppCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 34,
+                height: 34,
+                decoration: BoxDecoration(
+                  color: AppColors.warnSoft,
+                  borderRadius: BorderRadius.circular(11),
+                ),
+                child: const Icon(
+                  Icons.account_balance_wallet_outlined,
+                  size: 18,
+                  color: AppColors.warnInk,
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Pembayaran ${job.method}',
+                      style: const TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    Text(
+                      job.method == 'COD'
+                          ? 'Titik penagihan: ${job.codCollectionPoint}. Finance memverifikasi setoran.'
+                          : 'Tidak perlu menagih di lokasi.',
+                      style: const TextStyle(
+                        fontSize: 9.5,
+                        height: 1.4,
+                        color: AppColors.inkMuted,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Text(
+                job.paymentStatus,
+                style: TextStyle(
+                  fontSize: 9.5,
+                  fontWeight: FontWeight.w600,
+                  color: statusColor,
+                ),
+              ),
+            ],
+          ),
+          if (receipt != null) ...[
+            const SizedBox(height: 10),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: AppColors.canvas,
+                borderRadius: BorderRadius.circular(11),
+              ),
+              child: Text(
+                'Uang diterima tercatat Rp ${NumberFormat.decimalPattern('id_ID').format(receipt.amount)}'
+                '${receipt.amount != job.fare ? ' · selisih Rp ${NumberFormat.decimalPattern('id_ID').format((receipt.amount - job.fare).abs())}' : ''}'
+                ' · ${receipt.reconciled ? 'sudah diverifikasi Finance' : 'menunggu verifikasi Finance'}.',
+                style: const TextStyle(
+                  fontSize: 10,
+                  height: 1.4,
+                  color: AppColors.inkSoft,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+          ] else if (eligibleForReceipt) ...[
+            const SizedBox(height: 11),
+            AppButton(
+              label: 'Catat uang diterima',
+              variant: AppButtonVariant.secondary,
+              icon: Icons.payments_outlined,
+              onPressed: () {
+                Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => CashReceiptScreen(job: job),
+                  ),
+                );
+              },
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  bool _canRecordReceipt(DriverJob job) {
+    if (!job.isCod) return false;
+    if (job.codCollectionPoint == 'Pickup') {
+      return job.status == 'Pickup' ||
+          job.status == 'Pengantaran' ||
+          job.status == 'Selesai';
+    }
+    return job.status == 'Pengantaran' || job.status == 'Selesai';
+  }
+}
+
+class _ActionPlan {
+  const _ActionPlan({required this.label, this.onPressed, this.helper});
+
+  final String label;
+  final VoidCallback? onPressed;
+  final String? helper;
+
+  bool get enabled => onPressed != null;
+}
+
+class _ActionBar extends StatelessWidget {
+  const _ActionBar({required this.job, required this.state});
+
+  final DriverJob job;
+  final AppState state;
+
+  _ActionPlan? _plan(BuildContext context) {
+    if (job.status == 'Pickup') {
+      if (!state.isReadyForDuty) {
+        return const _ActionPlan(
+          label: 'Lengkapi kesiapan',
+          helper: 'Selesaikan Fit to Work dan P2H kendaraan di tab Cek.',
+        );
+      }
+      final initial = state.readingFor(job.code, 'awal');
+      if (initial == null) {
+        return _ActionPlan(
+          label: 'Catat suhu awal',
+          onPressed: () =>
+              _open(context, TemperatureFormScreen(job: job, stage: 'awal')),
+        );
+      }
+      if (initial.blockedByDeviation) {
+        return const _ActionPlan(
+          label: 'Menunggu keputusan admin',
+          helper:
+              'Suhu awal menyimpang. Admin perlu memutuskan lanjut atau tolak.',
+        );
+      }
+      if (initial.rejected) {
+        return const _ActionPlan(
+          label: 'Suhu awal ditolak admin',
+          helper: 'Barang tidak dapat diangkut. Laporkan kendala ke admin.',
+        );
+      }
+      return _ActionPlan(
+        label: 'Konfirmasi pickup',
+        onPressed: () => _open(context, PickupFormScreen(job: job)),
+      );
+    }
+
+    if (job.status == 'Pengantaran') {
+      if (state.proofFor(job.code, 'pickup') == null) {
+        return const _ActionPlan(
+          label: 'Bukti pickup belum ada',
+          helper: 'Muat ulang halaman atau hubungi admin.',
+        );
+      }
+      final arrival = state.readingFor(job.code, 'tiba');
+      if (arrival == null) {
+        return _ActionPlan(
+          label: 'Catat suhu tiba',
+          onPressed: () =>
+              _open(context, TemperatureFormScreen(job: job, stage: 'tiba')),
+        );
+      }
+      if (arrival.blockedByDeviation) {
+        return const _ActionPlan(
+          label: 'Menunggu keputusan admin',
+          helper:
+              'Suhu tiba menyimpang. Admin perlu memutuskan lanjut atau tolak.',
+        );
+      }
+      if (arrival.rejected) {
+        return const _ActionPlan(
+          label: 'Suhu tiba ditolak admin',
+          helper: 'Laporkan kendala bila barang tidak dapat diterima.',
+        );
+      }
+      return _ActionPlan(
+        label: 'Konfirmasi drop-off',
+        onPressed: () => _open(context, DropoffFormScreen(job: job)),
+      );
+    }
+
+    return null;
+  }
+
+  void _open(BuildContext context, Widget screen) {
+    Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => screen));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final plan = _plan(context);
+    if (plan == null && !job.hasIssue) return const SizedBox.shrink();
 
     return SafeArea(
       top: false,
@@ -609,79 +898,51 @@ class _ActionBar extends StatelessWidget {
                 padding: EdgeInsets.only(bottom: 8),
                 child: Text(
                   'Admin akan meninjau kendala sebelum job dapat dilanjutkan.',
-                  style: TextStyle(
+                  style: TextStyle(fontSize: 9.5, color: AppColors.danger),
+                ),
+              )
+            else if (plan?.helper != null)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Text(
+                  plan!.helper!,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
                     fontSize: 9.5,
-                    color: AppColors.danger,
+                    height: 1.4,
+                    color: AppColors.warnInk,
+                    fontWeight: FontWeight.w600,
                   ),
                 ),
               ),
-            Row(
-              children: [
-                Expanded(
-                  child: AppButton(
-                    label: job.actionLabel,
-                    icon: canAct ? Icons.arrow_forward_rounded : null,
-                    loading: state.busy && canAct,
-                    onPressed: canAct ? () => _primaryAction(context) : null,
-                  ),
-                ),
-                if (job.canReportIssue) ...[
-                  const SizedBox(width: 8),
-                  SizedBox(
-                    width: 106,
+            if (plan != null)
+              Row(
+                children: [
+                  Expanded(
                     child: AppButton(
-                      label: 'Kendala',
-                      icon: Icons.report_gmailerrorred_rounded,
-                      variant: AppButtonVariant.secondary,
-                      onPressed: state.busy
-                          ? null
-                          : () => _reportIssue(context),
+                      label: plan.label,
+                      icon: plan.enabled ? Icons.arrow_forward_rounded : null,
+                      loading: state.busy && plan.enabled,
+                      onPressed: state.busy ? null : plan.onPressed,
                     ),
                   ),
+                  if (job.canReportIssue) ...[
+                    const SizedBox(width: 8),
+                    SizedBox(
+                      width: 106,
+                      child: AppButton(
+                        label: 'Kendala',
+                        icon: Icons.report_gmailerrorred_rounded,
+                        variant: AppButtonVariant.secondary,
+                        onPressed: state.busy
+                            ? null
+                            : () => _reportIssue(context),
+                      ),
+                    ),
+                  ],
                 ],
-              ],
-            ),
+              ),
           ],
-        ),
-      ),
-    );
-  }
-
-  Future<void> _primaryAction(BuildContext context) async {
-    final start = job.canStartDelivery;
-    final result = await showAppActionSheet(
-      context,
-      title: start ? 'Mulai pengantaran?' : 'Konfirmasi barang diterima?',
-      description: start
-          ? 'Pastikan barang sudah diambil dari customer. Status job akan berubah menjadi Dalam pengantaran.'
-          : 'Pastikan penerima sudah menerima barang. Status job akan berubah menjadi Selesai.',
-      confirmLabel: start ? 'Ya, mulai antar' : 'Ya, sudah diterima',
-      noteHint: start
-          ? 'Catatan pickup (opsional)'
-          : 'Catatan serah terima (opsional)',
-    );
-
-    if (result == null || !result.confirmed) return;
-    if (!context.mounted) return;
-
-    final error = await state.performAction(
-      orderCode: job.code,
-      action: start ? 'start_delivery' : 'complete',
-      note: result.note,
-    );
-
-    if (!context.mounted) return;
-    if (error != null) {
-      _showError(context, error);
-      return;
-    }
-
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          start
-              ? 'Pengantaran dimulai. Hati-hati di jalan.'
-              : 'Job selesai. Terima kasih!',
         ),
       ),
     );
@@ -714,18 +975,13 @@ class _ActionBar extends StatelessWidget {
     }
 
     ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Laporan kendala terkirim ke admin.'),
-      ),
+      const SnackBar(content: Text('Laporan kendala terkirim ke admin.')),
     );
   }
 
   void _showError(BuildContext context, String message) {
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(message),
-        backgroundColor: AppColors.danger,
-      ),
+      SnackBar(content: Text(message), backgroundColor: AppColors.danger),
     );
   }
 }

@@ -11,6 +11,7 @@ import {
   fetchOrderBundle,
   mapCustomer,
   mapDriver,
+  mapThreshold,
   mapVehicle,
 } from "./queries";
 import type {
@@ -24,6 +25,8 @@ import type {
   NewVehicleInput,
   Order,
   Payment,
+  TemperatureDecision,
+  TemperatureThreshold,
   Vehicle,
 } from "./types";
 
@@ -76,6 +79,30 @@ function databaseFailure(
   if (message.includes("duplicate key")) {
     return failure("Data sudah terdaftar.");
   }
+  if (message.includes("Batas suhu layanan belum diatur")) {
+    return failure("Batas suhu layanan belum diatur admin.");
+  }
+  if (message.includes("Rentang suhu tidak valid")) {
+    return failure("Rentang suhu tidak valid. Pastikan suhu minimum lebih kecil dari maksimum.");
+  }
+  if (message.includes("Alasan keputusan wajib diisi")) {
+    return failure("Alasan keputusan wajib diisi.");
+  }
+  if (message.includes("Keputusan untuk pengukuran ini sudah dicatat")) {
+    return failure("Keputusan untuk pengukuran ini sudah dicatat.");
+  }
+  if (message.includes("Bukti pickup")) {
+    return failure("Bukti pickup belum lengkap untuk melanjutkan.");
+  }
+  if (message.includes("Bukti drop-off")) {
+    return failure("Bukti drop-off belum lengkap untuk menyelesaikan order.");
+  }
+  if (message.includes("Suhu awal") || message.includes("Suhu tiba")) {
+    return failure("Pemeriksaan suhu belum memenuhi syarat.");
+  }
+  if (message.includes("Titik penagihan COD")) {
+    return failure("Titik penagihan COD tidak valid.");
+  }
 
   return failure(fallback);
 }
@@ -113,6 +140,7 @@ const orderInputSchema = z.object({
     .gt(0, "Jarak harus lebih dari 0 km.")
     .max(20, "Jarak maksimal 20 km."),
   method: z.enum(["Transfer", "QRIS", "COD"]),
+  codCollectionPoint: z.enum(["Pickup", "Drop-off"]).default("Drop-off"),
   pickupWindow: z
     .string()
     .trim()
@@ -1131,6 +1159,7 @@ export async function createOrder(
     p_method: parsed.data.method,
     p_pickup_window: parsed.data.pickupWindow,
     p_notes: parsed.data.notes || undefined,
+    p_cod_collection_point: parsed.data.codCollectionPoint,
   });
 
   if (error || !data) {
@@ -1245,4 +1274,111 @@ export async function settleCash(
   orderCode: string,
 ): Promise<ActionResult<OrderBundle>> {
   return changePayment(orderCode, "settle");
+}
+
+const temperatureThresholdSchema = z.object({
+  service: z.enum(["Frozen", "Chilled"]),
+  minC: z.coerce
+    .number()
+    .min(-100, "Suhu minimum tidak valid.")
+    .max(100, "Suhu minimum tidak valid."),
+  maxC: z.coerce
+    .number()
+    .min(-100, "Suhu maksimum tidak valid.")
+    .max(100, "Suhu maksimum tidak valid."),
+  note: z.string().trim().max(500).optional().nullable(),
+});
+
+export async function setTemperatureThreshold(input: {
+  service: "Frozen" | "Chilled";
+  minC: number;
+  maxC: number;
+  note?: string;
+}): Promise<ActionResult<TemperatureThreshold[]>> {
+  const profile = await authorize("temperature.manage");
+  if (!profile) return failure("Anda tidak memiliki izin mengatur batas suhu.");
+
+  const parsed = temperatureThresholdSchema.safeParse(input);
+  if (!parsed.success) {
+    return failure(parsed.error.issues[0]?.message ?? "Batas suhu tidak valid.");
+  }
+  if (parsed.data.minC >= parsed.data.maxC) {
+    return failure("Suhu minimum harus lebih kecil dari suhu maksimum.");
+  }
+
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("admin_set_temperature_threshold", {
+    p_service: parsed.data.service,
+    p_min_c: parsed.data.minC,
+    p_max_c: parsed.data.maxC,
+    p_note: parsed.data.note || undefined,
+  });
+  if (error) {
+    return databaseFailure(error, "Gagal menyimpan batas suhu.");
+  }
+
+  const { data, error: listError } = await supabase
+    .from("temperature_thresholds")
+    .select("*")
+    .order("effective_from", { ascending: false });
+  if (listError || !data) {
+    return databaseFailure(listError, "Batas suhu tersimpan tetapi gagal dimuat ulang.");
+  }
+
+  return { ok: true, data: data.map(mapThreshold) };
+}
+
+export async function decideTemperatureReading(
+  readingId: string,
+  decision: TemperatureDecision,
+  note: string,
+): Promise<
+  ActionResult<{
+    id: string;
+    decision: TemperatureDecision;
+    decisionNote: string;
+    decidedAt: string;
+    decidedBy: string | null;
+    decidedByName: string;
+  }>
+> {
+  const profile = await authorize("temperature.manage");
+  if (!profile) return failure("Anda tidak memiliki izin memutuskan penyimpangan suhu.");
+
+  const parsed = z
+    .object({
+      readingId: z.string().uuid("Pengukuran suhu tidak valid."),
+      decision: z.enum(["Lanjut", "Tolak"]),
+      note: z
+        .string()
+        .trim()
+        .min(1, "Alasan keputusan wajib diisi.")
+        .max(500, "Alasan keputusan terlalu panjang."),
+    })
+    .safeParse({ readingId, decision, note });
+  if (!parsed.success) {
+    return failure(parsed.error.issues[0]?.message ?? "Keputusan tidak valid.");
+  }
+
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("admin_decide_temperature_reading", {
+    p_reading_id: parsed.data.readingId,
+    p_decision: parsed.data.decision,
+    p_note: parsed.data.note,
+  });
+  if (error || !data) {
+    return databaseFailure(error, "Gagal menyimpan keputusan suhu.");
+  }
+
+  return {
+    ok: true,
+    data: {
+      id: data.id,
+      decision: data.decision ?? parsed.data.decision,
+      decisionNote: data.decision_note ?? parsed.data.note,
+      decidedAt: data.decided_at ?? new Date().toISOString(),
+      decidedBy: data.decided_by,
+      decidedByName: profile.fullName,
+    },
+  };
 }

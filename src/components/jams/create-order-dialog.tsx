@@ -22,7 +22,11 @@ import {
   calculateFare,
 } from "@/lib/jams/tariff";
 import { rupiah } from "@/lib/jams/format";
-import type { PaymentMethod, ServiceType } from "@/lib/jams/types";
+import type {
+  CodCollectionPoint,
+  PaymentMethod,
+  ServiceType,
+} from "@/lib/jams/types";
 import { AppDialog } from "./app-dialog";
 import { AppSelect } from "./app-select";
 import { ActionButton } from "./buttons";
@@ -65,6 +69,8 @@ export function CreateOrderDialog({
   const [recipientName, setRecipientName] = useState("");
   const [dropoff, setDropoff] = useState("");
   const [method, setMethod] = useState<PaymentMethod>("Transfer");
+  const [codCollectionPoint, setCodCollectionPoint] =
+    useState<CodCollectionPoint>("Drop-off");
   const [window, setWindow] = useState(windows[1]);
   const [notes, setNotes] = useState("");
 
@@ -101,6 +107,7 @@ export function CreateOrderDialog({
     setRecipientName("");
     setDropoff("");
     setMethod("Transfer");
+    setCodCollectionPoint("Drop-off");
     setWindow(windows[1]);
     setNotes("");
   }
@@ -136,6 +143,7 @@ export function CreateOrderDialog({
         zone: area.trim(),
         distanceKm: distance,
         method,
+        codCollectionPoint,
         pickupWindow: window,
         notes: notes || undefined,
       });
@@ -446,6 +454,34 @@ export function CreateOrderDialog({
                   </button>
                 ))}
               </div>
+              {method === "COD" ? (
+                <div className="mt-3 rounded-xl border border-line bg-[#f8fbfa] p-3">
+                  <span className="field-label">Titik penagihan COD</span>
+                  <div className="flex gap-1.5">
+                    {(["Pickup", "Drop-off"] as CodCollectionPoint[]).map(
+                      (item) => (
+                        <button
+                          key={item}
+                          type="button"
+                          onClick={() => setCodCollectionPoint(item)}
+                          className={cn(
+                            "h-8 flex-1 rounded-lg border text-[11px] font-medium transition-colors",
+                            codCollectionPoint === item
+                              ? "border-brand bg-brand-soft text-brand-deep"
+                              : "border-line bg-white text-ink-muted hover:border-[#d5dedd]",
+                          )}
+                        >
+                          {item === "Pickup" ? "Saat pickup" : "Saat drop-off"}
+                        </button>
+                      ),
+                    )}
+                  </div>
+                  <p className="mt-1.5 text-[9px] leading-snug text-ink-muted">
+                    Satu titik penagihan per order. Driver mencatat uang diterima;
+                    Finance tetap memverifikasi setoran.
+                  </p>
+                </div>
+              ) : null}
             </div>
 
             <div className="sm:col-span-2">

@@ -4,9 +4,13 @@ import 'package:intl/date_symbol_data_local.dart';
 import 'package:jams_driver/core/theme/app_theme.dart';
 import 'package:jams_driver/data/models/driver_job.dart';
 import 'package:jams_driver/data/models/driver_session.dart';
+import 'package:jams_driver/data/models/field_data.dart';
 import 'package:jams_driver/features/auth/login_screen.dart';
 import 'package:jams_driver/features/jobs/job_detail_screen.dart';
 import 'package:jams_driver/features/jobs/jobs_screen.dart';
+import 'package:jams_driver/features/readiness/fit_to_work_screen.dart';
+import 'package:jams_driver/features/readiness/p2h_screen.dart';
+import 'package:jams_driver/features/readiness/readiness_screen.dart';
 import 'package:jams_driver/state/app_state.dart';
 
 void main() {
@@ -71,7 +75,34 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Detail job'), findsOneWidget);
-    expect(find.text('Mulai pengantaran'), findsOneWidget);
+    expect(find.text('Konfirmasi pickup'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    state.dispose();
+  });
+
+  testWidgets('halaman kesiapan dan formulir tampil di layar ponsel', (
+    tester,
+  ) async {
+    _setPhoneSize(tester);
+    final state = _mockState();
+
+    await tester.pumpWidget(_wrap(state, const ReadinessScreen()));
+    await tester.pumpAndSettle();
+    expect(find.text('Kesiapan hari ini'), findsOneWidget);
+    expect(find.text('Siap bertugas'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    await tester.pumpWidget(_wrap(state, const FitToWorkScreen()));
+    await tester.pumpAndSettle();
+    expect(find.text(fitToWorkQuestions.first.text), findsOneWidget);
+    expect(find.text('Ya'), findsWidgets);
+    expect(tester.takeException(), isNull);
+
+    await tester.pumpWidget(_wrap(state, const P2HScreen()));
+    await tester.pumpAndSettle();
+    expect(find.text('P2H Kendaraan'), findsOneWidget);
+    expect(find.text('Kritis'), findsWidgets);
     expect(tester.takeException(), isNull);
 
     state.dispose();
@@ -107,6 +138,76 @@ AppState _mockState() {
         ),
       ),
     )
+    ..readiness = DriverReadiness(
+      operationalDate: '2026-12-14',
+      driverId: 'driver-1',
+      vehicleId: 'vehicle-1',
+      fit: const FitCheck(
+        id: 'fit-1',
+        operationalDate: '2026-12-14',
+        passed: true,
+        answers: {'q1': true, 'q2': true, 'q3': true, 'q4': true, 'q5': true},
+      ),
+      p2h: const P2HCheck(
+        id: 'p2h-1',
+        vehicleId: 'vehicle-1',
+        operationalDate: '2026-12-14',
+        checkedAt: null,
+        odometerKm: 32000,
+        blocked: false,
+        hasFindings: false,
+        items: [],
+        checklistVersion: 1,
+      ),
+      thresholds: const [
+        TemperatureThreshold(
+          id: 'threshold-1',
+          service: 'Frozen',
+          minC: -25,
+          maxC: -18,
+          effectiveFrom: null,
+        ),
+        TemperatureThreshold(
+          id: 'threshold-2',
+          service: 'Chilled',
+          minC: 0,
+          maxC: 4,
+          effectiveFrom: null,
+        ),
+      ],
+    )
+    ..p2hChecklist = const [
+      P2HChecklistItem(
+        code: 'brakes',
+        label: 'Rem utama dan rem parkir berfungsi normal',
+        vehicleTypes: ['Motor', 'Van', 'Pickup'],
+        coldChainOnly: false,
+        critical: true,
+        sortOrder: 10,
+        version: 1,
+      ),
+      P2HChecklistItem(
+        code: 'support',
+        label: 'Klakson, wiper, dokumen, dan perlengkapan darurat memadai',
+        vehicleTypes: ['Motor', 'Van', 'Pickup'],
+        coldChainOnly: false,
+        critical: false,
+        sortOrder: 20,
+        version: 1,
+      ),
+    ]
+    ..temperatureReadings = [
+      TemperatureReading(
+        id: 'temp-1',
+        orderCode: 'SDD-000031',
+        stage: 'awal',
+        tempC: -19.5,
+        minC: -25,
+        maxC: -18,
+        isDeviation: false,
+        checkedAt: DateTime(2026, 12, 14, 9, 30),
+      ),
+    ]
     ..jobs = [
       DriverJob(
         code: 'SDD-000031',

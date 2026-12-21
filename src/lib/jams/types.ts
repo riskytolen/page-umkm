@@ -1,3 +1,8 @@
+export type TemperatureStage = "awal" | "tiba";
+export type TemperatureDecision = "Lanjut" | "Tolak";
+export type OrderProofType = "pickup" | "dropoff";
+export type CodCollectionPoint = "Pickup" | "Drop-off";
+
 export type OrderStatus =
   | "Menunggu"
   | "Divalidasi"
@@ -104,6 +109,7 @@ export interface Order {
   fare: number;
   method: PaymentMethod;
   paymentStatus: PaymentStatus;
+  codCollectionPoint: CodCollectionPoint;
   driverId?: string;
   vehicleId?: string;
   createdAt: string;
@@ -124,6 +130,7 @@ export interface Payment {
   paidAt?: string;
 }
 
+/** Data demo lama untuk tampilan ringkas yang belum dimigrasikan. */
 export interface DriverCheck {
   id: string;
   driverId: string;
@@ -147,6 +154,94 @@ export interface VehicleCheck {
   cleanliness: boolean;
   status: P2HStatus;
   note?: string;
+}
+
+export interface FitToWorkCheck {
+  id: string;
+  driverId: string;
+  operationalDate: string;
+  checkedAt: string;
+  answers: Record<string, boolean>;
+  passed: boolean;
+  note?: string;
+  formVersion: number;
+}
+
+export interface P2HCheckItem {
+  code: string;
+  label: string;
+  critical: boolean;
+  status: "Baik" | "Tidak baik" | "Tidak berlaku";
+  note?: string;
+  photoUrl?: string;
+}
+
+export interface P2HCheck {
+  id: string;
+  driverId: string;
+  vehicleId: string;
+  operationalDate: string;
+  checkedAt: string;
+  odometerKm: number;
+  items: P2HCheckItem[];
+  overallPhotoUrl?: string;
+  note?: string;
+  blocked: boolean;
+  hasFindings: boolean;
+  checklistVersion: number;
+}
+
+export interface TemperatureThreshold {
+  id: string;
+  service: ServiceType;
+  minC: number;
+  maxC: number;
+  effectiveFrom: string;
+  effectiveTo?: string;
+  note?: string;
+}
+
+export interface TemperatureReading {
+  id: string;
+  orderId: string;
+  driverId: string;
+  service: ServiceType;
+  stage: TemperatureStage;
+  tempC: number;
+  minC: number;
+  maxC: number;
+  thresholdId: string;
+  isDeviation: boolean;
+  decision?: TemperatureDecision;
+  decisionNote?: string;
+  decidedAt?: string;
+  decidedBy?: string;
+  checkedAt: string;
+  photoUrl?: string;
+}
+
+export interface OrderProof {
+  id: string;
+  orderId: string;
+  driverId: string;
+  type: OrderProofType;
+  photoUrl?: string;
+  actualWeightKg?: number;
+  recipientName?: string;
+  note?: string;
+  createdAt: string;
+}
+
+export interface DriverCashReceipt {
+  id: string;
+  orderId: string;
+  driverId: string;
+  amount: number;
+  method: PaymentMethod;
+  collectionPoint: CodCollectionPoint;
+  note?: string;
+  receivedAt: string;
+  reconciledAt?: string;
 }
 
 export interface ZoneTariff {
@@ -194,6 +289,7 @@ export interface NewOrderInput {
   distanceKm: number;
   fare?: number;
   method: PaymentMethod;
+  codCollectionPoint?: CodCollectionPoint;
   pickupWindow: string;
   notes?: string;
 }
@@ -249,6 +345,12 @@ export interface JamsData {
   vehicles: Vehicle[];
   orders: Order[];
   payments: Payment[];
+  fitChecks: FitToWorkCheck[];
+  p2hChecks: P2HCheck[];
+  temperatureReadings: TemperatureReading[];
+  temperatureThresholds: TemperatureThreshold[];
+  orderProofs: OrderProof[];
+  cashReceipts: DriverCashReceipt[];
   today: string;
   accountManagementReady: boolean;
 }

@@ -12,8 +12,11 @@ import { customerStats } from "@/lib/jams/data";
 import { dateLabel, rupiah } from "@/lib/jams/format";
 
 export function OrderDetailPage({ id }: { id: string }) {
-  const { orders, customers } = useJams();
+  const { orders, customers, cashReceipts } = useJams();
   const order = orders.find((item) => item.id === id);
+  const cashReceipt = order
+    ? cashReceipts.find((receipt) => receipt.orderId === order.id)
+    : undefined;
 
   if (!order) {
     return (
@@ -114,6 +117,30 @@ export function OrderDetailPage({ id }: { id: string }) {
             <div className="mt-3 space-y-2 text-[11px]">
               <SummaryRow label="Tarif pengiriman" value={rupiah(order.fare)} />
               <SummaryRow label="Metode" value={order.method} />
+              {order.method === "COD" ? (
+                <SummaryRow
+                  label="Titik penagihan"
+                  value={order.codCollectionPoint}
+                />
+              ) : null}
+              {cashReceipt ? (
+                <>
+                  <SummaryRow
+                    label="Dilaporkan driver"
+                    value={rupiah(cashReceipt.amount)}
+                  />
+                  <SummaryRow
+                    label="Rekonsiliasi"
+                    value={
+                      cashReceipt.reconciledAt
+                        ? "Sudah diterima Finance"
+                        : cashReceipt.amount === order.fare
+                          ? "Sesuai tagihan, menunggu setoran"
+                          : `Selisih ${rupiah(Math.abs(cashReceipt.amount - order.fare))}`
+                    }
+                  />
+                </>
+              ) : null}
               <SummaryRow label="Status" value={order.paymentStatus} />
               <div className="flex items-center justify-between border-t border-line pt-2">
                 <span className="font-medium">Total tagihan</span>

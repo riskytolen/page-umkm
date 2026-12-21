@@ -113,17 +113,17 @@ class _JobsScreenState extends State<JobsScreen> {
                     width: 34,
                     height: 34,
                     decoration: BoxDecoration(
-                      color: driver.isReady
+                      color: state.isReadyForDuty
                           ? AppColors.brandSoft
                           : AppColors.warnSoft,
                       borderRadius: BorderRadius.circular(11),
                     ),
                     child: Icon(
-                      driver.isReady
+                      state.isReadyForDuty
                           ? Icons.verified_user_outlined
                           : Icons.pending_actions_outlined,
                       size: 18,
-                      color: driver.isReady
+                      color: state.isReadyForDuty
                           ? AppColors.brandDeep
                           : AppColors.warnInk,
                     ),
@@ -134,9 +134,9 @@ class _JobsScreenState extends State<JobsScreen> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          driver.isReady
-                              ? 'Siap menerima penugasan'
-                              : 'Periksa kesiapan driver',
+                          state.isReadyForDuty
+                              ? 'Siap bertugas'
+                              : 'Lengkapi kesiapan hari ini',
                           style: const TextStyle(
                             fontSize: 11.5,
                             fontWeight: FontWeight.w600,
@@ -144,9 +144,13 @@ class _JobsScreenState extends State<JobsScreen> {
                         ),
                         const SizedBox(height: 2),
                         Text(
-                          driver.vehicle == null
+                          state.isReadyForDuty
+                              ? driver.vehicle == null
+                                    ? 'Kendaraan belum diatur admin'
+                                    : '${driver.vehicle!.plate} · ${driver.vehicle!.type}'
+                              : driver.vehicle == null
                               ? 'Kendaraan belum diatur admin'
-                              : '${driver.vehicle!.plate} · ${driver.vehicle!.type}',
+                              : 'Buka tab Cek untuk Fit to Work & P2H',
                           style: const TextStyle(
                             fontSize: 10,
                             color: AppColors.inkMuted,
@@ -243,10 +247,7 @@ class _JobsScreenState extends State<JobsScreen> {
               ...filtered.map(
                 (job) => Padding(
                   padding: const EdgeInsets.only(bottom: 10),
-                  child: JobCard(
-                    job: job,
-                    onTap: () => _openJob(context, job),
-                  ),
+                  child: JobCard(job: job, onTap: () => _openJob(context, job)),
                 ),
               ),
           ],

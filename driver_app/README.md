@@ -7,15 +7,23 @@ Supabase yang sama dengan panel admin.
 - Application ID: `id.jams.driver`.
 - Target distribusi awal: APK internal/pilot.
 
-## Fitur fondasi
+## Fitur
 
 - Login akun driver yang dibuat Super Admin.
 - Session Supabase persisten.
 - Wajib mengganti password sementara saat login pertama.
 - Daftar job yang ditugaskan ke driver.
 - Detail pickup, drop-off, layanan, berat, tarif, dan pembayaran.
-- Aksi `Mulai pengantaran`, `Konfirmasi diterima`, dan `Laporkan kendala`.
-- Buka peta dan telepon melalui aplikasi Android.
+- Halaman **Cek** untuk kesiapan harian: Fit to Work, P2H kendaraan, dan info
+  ambang suhu.
+- Formulir Fit to Work harian dan P2H kendaraan dengan foto temuan; item kritis
+  gagal memblokir perjalanan di aplikasi dan server.
+- Pencatatan suhu awal/tiba dengan foto termometer; penyimpangan menunggu
+  keputusan admin.
+- Konfirmasi pickup dengan foto barang dan berat aktual.
+- Konfirmasi drop-off dengan foto serah terima, nama penerima, dan suhu tiba.
+- Pencatatan uang COD diterima pada titik penagihan order.
+- Laporan kendala, buka peta, dan telepon melalui aplikasi Android.
 - Profil driver, kendaraan, dan logout.
 - Tema dan widget reusable yang mengikuti visual panel admin JAMS.
 
@@ -78,6 +86,6 @@ lib/
 
 ## Status pengembangan
 
-Fondasi login, daftar job, detail, dan transisi status sudah tersedia.
-Tahap berikutnya: Fit to Work, P2H, bukti foto/GPS, cold-chain check, offline
-queue, dan push notification.
+Login, daftar job, Fit to Work, P2H, cek suhu, bukti pickup/drop-off, dan
+pencatatan uang diterima driver sudah tersedia. Tahap berikutnya: GPS berkala,
+antrean offline penuh, push notification, dan otomatisasi retensi foto.
