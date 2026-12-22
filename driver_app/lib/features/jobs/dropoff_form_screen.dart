@@ -99,14 +99,18 @@ class _DropoffFormScreenState extends State<DropoffFormScreen> {
     final state = AppScope.of(context);
     final arrival = state.readingFor(widget.job.code, 'tiba');
     final tempAllowed = arrival?.allowed == true;
+    final cashReady =
+        !widget.job.isCod || state.receiptFor(widget.job.code) != null;
     final blockedReason = arrival == null
         ? 'Catat suhu tiba terlebih dahulu.'
         : arrival.blockedByDeviation
         ? 'Suhu tiba menyimpang dan menunggu keputusan admin.'
         : arrival.rejected
         ? 'Suhu tiba ditolak admin. Laporkan kendala bila barang tidak dapat diterima.'
+        : !cashReady
+        ? 'Catat uang COD yang diterima sebelum konfirmasi drop-off.'
         : null;
-    final canSubmit = tempAllowed;
+    final canSubmit = tempAllowed && cashReady;
 
     return Scaffold(
       appBar: AppBar(

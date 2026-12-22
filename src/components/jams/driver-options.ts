@@ -43,7 +43,7 @@ export function driverVehicleOptions(
           {
             value: "__none",
             label: "Tanpa kendaraan",
-            description: "Driver tetap dapat ditugaskan tanpa unit",
+            description: "Driver belum dapat ditugaskan sebelum unit diatur",
           },
         ]
       : []),

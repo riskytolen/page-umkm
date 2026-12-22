@@ -307,7 +307,6 @@ export interface NewDriverInput {
   phone: string;
   area: string;
   status: DriverStatus;
-  fit: FitStatus;
   vehicleId?: string;
   rating: number;
   account?: {
@@ -322,7 +321,6 @@ export interface DriverAccountUpdateInput {
   phone: string;
   area: string;
   status: DriverStatus;
-  fit: FitStatus;
   vehicleId?: string;
   rating: number;
   email: string;
@@ -333,7 +331,6 @@ export interface NewVehicleInput {
   type: Vehicle["type"];
   capacityKg: number;
   coldChain: boolean;
-  p2h: P2HStatus;
   odometerKm: number;
   nextService?: string;
   note?: string;

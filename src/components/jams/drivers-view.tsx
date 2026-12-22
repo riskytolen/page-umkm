@@ -36,10 +36,18 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 import { can } from "@/lib/auth/permissions";
-import { DRIVER_CHECKS } from "@/lib/jams/data";
 import { dateLabel, rupiah, timeLabel } from "@/lib/jams/format";
+import { latestFitForDriver } from "@/lib/jams/readiness";
 import type { Driver, DriverStatus } from "@/lib/jams/types";
 import { cn } from "@/lib/utils";
+
+const FIT_ANSWER_LABELS: Array<[string, string]> = [
+  ["q1", "Cukup sehat untuk mengemudi"],
+  ["q2", "Cukup waspada, tidak mengantuk berat"],
+  ["q3", "Tidak di bawah pengaruh alkohol/zat"],
+  ["q4", "Tidak ada keluhan mengganggu berkendara"],
+  ["q5", "Memahami tugas dan prosedur hari ini"],
+];
 
 type DriverTab = DriverStatus | "Semua" | "Arsip";
 type AccountMode = "link" | "reset" | "edit";
@@ -50,6 +58,8 @@ export function DriversView() {
     drivers,
     vehicles,
     orders,
+    fitChecks,
+    today,
     setDriverStatus,
     setDriverAccountActive,
     archiveDriver,
@@ -185,8 +195,8 @@ export function DriversView() {
         />
         <StatCard
           label="Lolos Fit to Work"
-          value={`${drivers.filter((driver) => driver.fit === "Lulus").length}/${drivers.length}`}
-          hint="Pemeriksaan pagi"
+          value={`${drivers.filter((driver) => latestFitForDriver(fitChecks, driver.id, today)?.passed).length}/${drivers.length}`}
+          hint="Pemeriksaan hari ini"
           icon={ShieldCheck}
           tone="amber"
         />
@@ -309,7 +319,14 @@ export function DriversView() {
                         : "Tanpa kendaraan"}
                     </span>
                   </span>
-                  <StatusBadge value={driver.fit} kind="fit" />
+                  <StatusBadge
+                    value={
+                      latestFitForDriver(fitChecks, driver.id, today)?.passed
+                        ? "Lulus"
+                        : "Belum"
+                    }
+                    kind="fit"
+                  />
                 </div>
 
                 <div className="mt-3 flex items-center justify-between">
@@ -503,10 +520,10 @@ function DriverDetail({
   onRestore: () => void;
   onDelete: () => void;
 }) {
-  const { orders, vehicles } = useJams();
+  const { orders, vehicles, fitChecks, today } = useJams();
   const [pending, startTransition] = useTransition();
   const vehicle = vehicles.find((item) => item.id === driver.vehicleId);
-  const check = DRIVER_CHECKS.find((item) => item.driverId === driver.id);
+  const todayFit = latestFitForDriver(fitChecks, driver.id, today);
   const assigned = orders.filter((order) => order.driverId === driver.id);
   const active = assigned.filter(
     (order) => !["Selesai", "Dibatalkan"].includes(order.status),
@@ -526,7 +543,12 @@ function DriverDetail({
           </p>
           <div className="mt-1.5 flex flex-wrap gap-1.5">
             <StatusBadge value={driver.status} kind="driver" />
-            <StatusBadge value={driver.fit} kind="fit" />
+            <StatusBadge
+              value={
+                todayFit ? (todayFit.passed ? "Lulus" : "Tidak lulus") : "Belum"
+              }
+              kind="fit"
+            />
             {canManageAccounts ? <DriverAccountBadge driver={driver} /> : null}
           </div>
         </div>
@@ -673,40 +695,37 @@ function DriverDetail({
           Fit to Work hari ini
         </h3>
         <div className="mt-2 rounded-xl border border-line p-3">
-          {check ? (
+          {todayFit ? (
             <>
-              <div className="grid grid-cols-2 gap-2 text-[10px]">
-                <CheckRow
-                  label="Suhu tubuh"
-                  value={`${check.temperatureC}°C`}
-                  ok={check.temperatureC < 37.5}
-                />
-                <CheckRow
-                  label="Tekanan darah"
-                  value={check.bloodPressure}
-                  ok
-                />
-                <CheckRow
-                  label="Tingkat kelelahan"
-                  value={check.fatigue}
-                  ok={check.fatigue !== "Kurang"}
-                />
-                <CheckRow
-                  label="Alkohol"
-                  value={check.alcohol}
-                  ok={check.alcohol === "Negatif"}
-                />
+              <div className="space-y-1.5 text-[10px]">
+                {FIT_ANSWER_LABELS.map(([key, label]) => {
+                  const answer = todayFit.answers[key];
+                  return (
+                    <CheckRow
+                      key={key}
+                      label={label}
+                      value={
+                        answer === true ? "Ya" : answer === false ? "Tidak" : "—"
+                      }
+                      ok={answer === true}
+                    />
+                  );
+                })}
               </div>
               <div className="mt-2.5 flex items-center justify-between border-t border-line pt-2 text-[9px] text-ink-muted">
                 <span>
-                  {timeLabel(check.checkedAt)} · {dateLabel(check.checkedAt)}
+                  {timeLabel(todayFit.checkedAt)} ·{" "}
+                  {dateLabel(todayFit.checkedAt)}
                 </span>
-                <StatusBadge value={check.status} kind="fit" />
+                <StatusBadge
+                  value={todayFit.passed ? "Lulus" : "Tidak lulus"}
+                  kind="fit"
+                />
               </div>
-              {check.note ? (
+              {todayFit.note ? (
                 <p className="mt-2 flex items-start gap-1.5 rounded-lg bg-[#fffaf0] px-2.5 py-2 text-[10px] leading-snug text-[#8a6a22]">
                   <CircleAlert className="mt-0.5 size-3 shrink-0" />
-                  {check.note}
+                  {todayFit.note}
                 </p>
               ) : null}
             </>

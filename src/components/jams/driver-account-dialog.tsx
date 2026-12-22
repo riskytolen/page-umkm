@@ -15,12 +15,11 @@ import { AppDialog } from "./app-dialog";
 import { AppSelect } from "./app-select";
 import { FormField, FormSection, PasswordField, generateTemporaryPassword } from "./form-field";
 import {
-  DRIVER_FIT_OPTIONS,
   DRIVER_STATUS_OPTIONS,
   driverVehicleOptions,
 } from "./driver-options";
 import { useJams } from "./store";
-import type { Driver, DriverStatus, FitStatus } from "@/lib/jams/types";
+import type { Driver, DriverStatus } from "@/lib/jams/types";
 
 type Mode = "link" | "reset" | "edit";
 
@@ -107,7 +106,6 @@ function DriverAccountDialogContent({
   const [phone, setPhone] = useState(driver.phone);
   const [area, setArea] = useState(driver.area);
   const [status, setStatus] = useState<DriverStatus>(driver.status);
-  const [fit, setFit] = useState<FitStatus>(driver.fit);
   const [vehicleId, setVehicleId] = useState(driver.vehicleId || "__none");
   const [rating, setRating] = useState(driver.rating);
 
@@ -136,7 +134,6 @@ function DriverAccountDialogContent({
         phone,
         area,
         status,
-        fit,
         vehicleId: vehicleId === "__none" ? undefined : vehicleId,
         rating,
         email,
@@ -257,13 +254,13 @@ function DriverAccountDialogContent({
                 aria-label="Status operasional driver"
               />
             </FormField>
-            <FormField label="Fit to Work">
-              <AppSelect
-                value={fit}
-                onChange={(next) => setFit(next as FitStatus)}
-                options={DRIVER_FIT_OPTIONS}
-                aria-label="Fit to Work driver"
-              />
+            <FormField
+              label="Fit to Work terakhir"
+              hint="Diperiksa driver harian di aplikasi; admin tidak dapat mengubah hasilnya."
+            >
+              <div className="flex h-9 items-center rounded-lg border border-line bg-[#f8fbfa] px-3 text-[12px] text-ink-soft">
+                {driver.fit}
+              </div>
             </FormField>
             <FormField label="Kendaraan">
               <AppSelect

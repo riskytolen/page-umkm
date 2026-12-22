@@ -19,6 +19,10 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 import { kg, rupiah, timeLabel } from "@/lib/jams/format";
+import {
+  evaluateDriverReadiness,
+  latestP2hForVehicle,
+} from "@/lib/jams/readiness";
 import type { Order, OrderStatus } from "@/lib/jams/types";
 
 const columns: Array<{ status: OrderStatus; title: string; hint: string }> = [
@@ -50,43 +54,26 @@ export function DispatchView() {
     }));
   }, [orders]);
 
-  const latestFitByDriver = useMemo(() => {
-    const map = new Map<string, (typeof fitChecks)[number]>();
-    for (const check of fitChecks) {
-      if (check.operationalDate === today && !map.has(check.driverId)) {
-        map.set(check.driverId, check);
-      }
-    }
-    return map;
-  }, [fitChecks, today]);
-  const latestP2hByVehicle = useMemo(() => {
-    const map = new Map<string, (typeof p2hChecks)[number]>();
-    for (const check of p2hChecks) {
-      if (check.operationalDate === today && !map.has(check.vehicleId)) {
-        map.set(check.vehicleId, check);
-      }
-    }
-    return map;
-  }, [p2hChecks, today]);
-
   function readiness(driver: (typeof drivers)[number]) {
-    const fit = latestFitByDriver.get(driver.id);
-    const p2h = driver.vehicleId
-      ? latestP2hByVehicle.get(driver.vehicleId)
-      : undefined;
-    if (!fit) return { ready: false, label: "Belum Fit to Work" };
-    if (!fit.passed) return { ready: false, label: "Fit to Work gagal" };
-    if (!driver.vehicleId) return { ready: false, label: "Tanpa kendaraan" };
-    if (!p2h) return { ready: false, label: "Belum P2H" };
-    if (p2h.blocked) return { ready: false, label: "P2H diblokir" };
-    return { ready: true, label: "Siap bertugas" };
+    return evaluateDriverReadiness({
+      driver,
+      vehicles,
+      fitChecks,
+      p2hChecks,
+      today,
+    });
   }
 
-  const activeDrivers = drivers.filter((driver) => driver.status === "Aktif");
+  const activeDrivers = drivers.filter(
+    (driver) =>
+      driver.status === "Aktif" &&
+      driver.isActive !== false &&
+      !driver.archivedAt,
+  );
   const readyDrivers = activeDrivers.filter((driver) => readiness(driver).ready);
   const activeVehicles = vehicles.filter((vehicle) => vehicle.isActive !== false);
   const readyVehicles = activeVehicles.filter((vehicle) => {
-    const check = latestP2hByVehicle.get(vehicle.id);
+    const check = latestP2hForVehicle(p2hChecks, vehicle.id, today);
     return Boolean(check && !check.blocked);
   });
   const unassigned = orders.filter(
@@ -278,11 +265,18 @@ function DispatchCard({
   onAssign: (driverId: string) => Promise<unknown> | void;
   onValidate: () => Promise<unknown> | void;
 }) {
-  const { drivers } = useJams();
+  const { drivers, vehicles, fitChecks, p2hChecks, today } = useJams();
   const [pending, startTransition] = useTransition();
-  const available = drivers.filter(
-    (driver) => driver.status === "Aktif" && driver.fit === "Lulus",
-  );
+  const available = drivers
+    .filter((item) => !item.archivedAt)
+    .map((item) => ({ driver: item, readiness: evaluateDriverReadiness({
+      driver: item,
+      vehicles,
+      fitChecks,
+      p2hChecks,
+      today,
+    }) }))
+    .filter((item) => item.readiness.ready);
   const driver = drivers.find((item) => item.id === order.driverId);
 
   return (
@@ -341,12 +335,16 @@ function DispatchCard({
                   await onAssign(driverId);
                 });
               }}
-              options={available.map((item) => ({
+              options={available.map(({ driver: item, readiness }) => ({
                 value: item.id,
                 label: item.name,
-                description: item.area,
+                description: `${item.area} · ${readiness.vehicle?.plate ?? "Siap"}`,
               }))}
-              placeholder="Tugaskan driver…"
+              placeholder={
+                available.length
+                  ? "Tugaskan driver…"
+                  : "Belum ada driver siap"
+              }
               size="xs"
               className="h-7 w-full rounded-lg"
             />

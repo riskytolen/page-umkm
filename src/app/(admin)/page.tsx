@@ -25,9 +25,14 @@ import { useJams } from "@/components/jams/store";
 import { can } from "@/lib/auth/permissions";
 import { TEMPERATURE_CHECKS } from "@/lib/jams/data";
 import { jakartaDateKey, percent, rupiah, rupiahCompact, timeLabel } from "@/lib/jams/format";
+import {
+  latestFitForDriver,
+  latestP2hForVehicle,
+} from "@/lib/jams/readiness";
 
 export default function DashboardPage() {
-  const { orders, drivers, vehicles, payments, today } = useJams();
+  const { orders, drivers, vehicles, payments, fitChecks, p2hChecks, today } =
+    useJams();
   const profile = useSessionProfile();
   const canCreateOrder = can(profile.role, "order.manage");
   const [date, setDate] = useState(today);
@@ -75,8 +80,13 @@ export default function DashboardPage() {
 
   const latest = (scopedOrders.length ? scopedOrders : orders).slice(0, 5);
 
-  const fitPassed = drivers.filter((driver) => driver.fit === "Lulus").length;
-  const p2hPassed = vehicles.filter((vehicle) => vehicle.p2h === "Lulus").length;
+  const fitPassed = drivers.filter(
+    (driver) => latestFitForDriver(fitChecks, driver.id, today)?.passed,
+  ).length;
+  const p2hPassed = vehicles.filter((vehicle) => {
+    const check = latestP2hForVehicle(p2hChecks, vehicle.id, today);
+    return Boolean(check && !check.blocked);
+  }).length;
   const liveOrderIds = new Set(orders.map((order) => order.id));
   const temperatureChecks = TEMPERATURE_CHECKS.filter((check) =>
     liveOrderIds.has(check.orderId),

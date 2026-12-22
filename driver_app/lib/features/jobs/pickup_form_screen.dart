@@ -98,6 +98,9 @@ class _PickupFormScreenState extends State<PickupFormScreen> {
     final initial = state.readingFor(widget.job.code, 'awal');
     final ready = state.isReadyForDuty;
     final tempAllowed = initial?.allowed == true;
+    final cashReady =
+        !(widget.job.isCod && widget.job.codCollectionPoint == 'Pickup') ||
+        state.receiptFor(widget.job.code) != null;
     final blockedReason = !ready
         ? 'Lengkapi Fit to Work dan P2H kendaraan hari ini di tab Cek sebelum pickup.'
         : initial == null
@@ -106,8 +109,10 @@ class _PickupFormScreenState extends State<PickupFormScreen> {
         ? 'Suhu awal menyimpang dan menunggu keputusan admin.'
         : initial.rejected
         ? 'Suhu awal ditolak admin. Laporkan kendala bila barang tidak dapat diangkut.'
+        : !cashReady
+        ? 'Catat uang COD yang diterima sebelum konfirmasi pickup.'
         : null;
-    final canSubmit = ready && tempAllowed;
+    final canSubmit = ready && tempAllowed && cashReady;
 
     return Scaffold(
       appBar: AppBar(

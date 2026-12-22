@@ -13,7 +13,6 @@ import {
   generateTemporaryPassword,
 } from "./form-field";
 import {
-  DRIVER_FIT_OPTIONS,
   DRIVER_STATUS_OPTIONS,
   driverVehicleOptions,
 } from "./driver-options";
@@ -21,7 +20,7 @@ import { useSessionProfile } from "./session-context";
 import { useJams } from "./store";
 import { Switch } from "@/components/ui/switch";
 import { can } from "@/lib/auth/permissions";
-import type { Driver, DriverStatus, FitStatus } from "@/lib/jams/types";
+import type { Driver, DriverStatus } from "@/lib/jams/types";
 
 export function CreateDriverDialog({
   label = "Tambah driver",
@@ -43,7 +42,6 @@ export function CreateDriverDialog({
   const [phone, setPhone] = useState("");
   const [area, setArea] = useState("");
   const [status, setStatus] = useState<DriverStatus>("Aktif");
-  const [fit, setFit] = useState<FitStatus>("Lulus");
   const [vehicleId, setVehicleId] = useState("");
   const [rating, setRating] = useState(5);
   const [createAccount, setCreateAccount] = useState(accountManagementReady);
@@ -57,7 +55,6 @@ export function CreateDriverDialog({
     setPhone("");
     setArea("");
     setStatus("Aktif");
-    setFit("Lulus");
     setVehicleId("");
     setRating(5);
     setCreateAccount(accountManagementReady);
@@ -74,7 +71,6 @@ export function CreateDriverDialog({
         phone,
         area,
         status,
-        fit,
         vehicleId: vehicleId || undefined,
         rating,
         ...(canManageAccounts && createAccount
@@ -167,12 +163,9 @@ export function CreateDriverDialog({
       </div>
       <div>
         <span className="field-label">Fit to Work</span>
-        <AppSelect
-          value={fit}
-          onChange={(next) => setFit(next as FitStatus)}
-          options={DRIVER_FIT_OPTIONS}
-          aria-label="Fit to Work"
-        />
+        <div className="flex h-9 items-center rounded-lg border border-line bg-[#f8fbfa] px-3 text-[11px] leading-snug text-ink-muted">
+          Diperiksa driver setiap hari di aplikasi
+        </div>
       </div>
       <div>
         <span className="field-label">Kendaraan</span>

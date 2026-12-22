@@ -16,6 +16,10 @@ import 'dropoff_form_screen.dart';
 import 'pickup_form_screen.dart';
 import 'temperature_form_screen.dart';
 
+String _formatTemp(double value) => value == value.roundToDouble()
+    ? value.toStringAsFixed(0)
+    : value.toStringAsFixed(1);
+
 class JobDetailScreen extends StatelessWidget {
   const JobDetailScreen({super.key, required this.orderCode});
 
@@ -124,6 +128,12 @@ class _JobHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final threshold = AppScope.of(context).thresholdFor(job.service);
+    final thresholdMessage = threshold == null
+        ? 'Batas suhu ${job.serviceLabel} belum diatur admin. Hubungi admin sebelum bertugas.'
+        : 'Suhu ${job.serviceLabel} '
+              '${_formatTemp(threshold.minC)} s.d. ${_formatTemp(threshold.maxC)}°C. '
+              'Jaga box tetap tertutup.';
     return AppCard(
       padding: const EdgeInsets.all(17),
       child: Column(
@@ -182,9 +192,7 @@ class _JobHeader extends StatelessWidget {
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
-                    job.service == 'Frozen'
-                        ? 'Suhu beku ≤ -18°C. Jaga box tetap tertutup.'
-                        : 'Suhu dingin 0–4°C. Jaga box tetap tertutup.',
+                    thresholdMessage,
                     style: TextStyle(
                       fontSize: 10.5,
                       height: 1.4,
@@ -823,6 +831,16 @@ class _ActionBar extends StatelessWidget {
           helper: 'Barang tidak dapat diangkut. Laporkan kendala ke admin.',
         );
       }
+      if (job.isCod &&
+          job.codCollectionPoint == 'Pickup' &&
+          state.receiptFor(job.code) == null) {
+        return _ActionPlan(
+          label: 'Catat uang diterima',
+          helper:
+              'Catat uang COD yang diterima sebelum konfirmasi pickup.',
+          onPressed: () => _open(context, CashReceiptScreen(job: job)),
+        );
+      }
       return _ActionPlan(
         label: 'Konfirmasi pickup',
         onPressed: () => _open(context, PickupFormScreen(job: job)),
@@ -855,6 +873,14 @@ class _ActionBar extends StatelessWidget {
         return const _ActionPlan(
           label: 'Suhu tiba ditolak admin',
           helper: 'Laporkan kendala bila barang tidak dapat diterima.',
+        );
+      }
+      if (job.isCod && state.receiptFor(job.code) == null) {
+        return _ActionPlan(
+          label: 'Catat uang diterima',
+          helper:
+              'Catat uang COD yang diterima sebelum konfirmasi drop-off.',
+          onPressed: () => _open(context, CashReceiptScreen(job: job)),
         );
       }
       return _ActionPlan(

@@ -44,6 +44,7 @@ import { Avatar } from "./avatar";
 import { useSessionProfile } from "./session-context";
 import { can } from "@/lib/auth/permissions";
 import { dateLabel, kg, rupiah, timeLabel } from "@/lib/jams/format";
+import { evaluateDriverReadiness } from "@/lib/jams/readiness";
 import type { Order, OrderStatus } from "@/lib/jams/types";
 import { cn } from "@/lib/utils";
 
@@ -429,7 +430,15 @@ export function OrdersView() {
 }
 
 function RowMenu({ order, onOpen }: { order: Order; onOpen: () => void }) {
-  const { setOrderStatus, assignOrder, drivers } = useJams();
+  const {
+    setOrderStatus,
+    assignOrder,
+    drivers,
+    vehicles,
+    fitChecks,
+    p2hChecks,
+    today,
+  } = useJams();
   const profile = useSessionProfile();
   const canManageOrders = can(profile.role, "order.manage");
   const [pending, startTransition] = useTransition();
@@ -476,10 +485,23 @@ function RowMenu({ order, onOpen }: { order: Order; onOpen: () => void }) {
                 onClick={() =>
                   startTransition(async () => {
                     const candidate = drivers.find(
-                      (item) => item.fit === "Lulus" && item.status === "Aktif",
+                      (item) =>
+                        evaluateDriverReadiness({
+                          driver: item,
+                          vehicles,
+                          fitChecks,
+                          p2hChecks,
+                          today,
+                        }).ready,
                     );
                     if (!candidate) {
-                      toast.error("Tidak ada driver aktif yang lolos Fit to Work");
+                      toast.error(
+                        "Belum ada driver yang siap bertugas hari ini",
+                        {
+                          description:
+                            "Driver harus lulus Fit to Work dan P2H kendaraan hari ini.",
+                        },
+                      );
                       return;
                     }
                     await assignOrder(order.id, candidate.id);
@@ -487,18 +509,6 @@ function RowMenu({ order, onOpen }: { order: Order; onOpen: () => void }) {
                 }
               >
                 Tugaskan driver tersedia
-              </DropdownMenuItem>
-            ) : null}
-            {order.status === "Pengantaran" ? (
-              <DropdownMenuItem
-                disabled={pending}
-                onClick={() =>
-                  startTransition(async () => {
-                    await setOrderStatus(order.id, "Selesai");
-                  })
-                }
-              >
-                Tandai terkirim
               </DropdownMenuItem>
             ) : null}
             {order.status === "Menunggu" || order.status === "Divalidasi" ? (

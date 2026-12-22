@@ -142,8 +142,10 @@ Fondasi yang tersedia:
 - Wajib mengganti password sementara pada login pertama.
 - Daftar job yang ditugaskan dengan filter aktif/selesai/semua.
 - Detail pickup dan drop-off, layanan, berat, tarif, dan pembayaran.
-- Aksi `Mulai pengantaran`, `Konfirmasi diterima`, dan `Laporkan kendala`
-  melalui RPC `driver_order_action`.
+- Pemeriksaan harian Fit to Work, P2H kendaraan, suhu awal/tiba, bukti
+  pickup/drop-off, dan pencatatan uang COD diterima.
+- Laporan kendala tanpa melewati bukti; admin meninjau dan menuliskan alasan
+  sebelum melanjutkan atau membatalkan order.
 - Profil driver, kendaraan, dan logout.
 - Widget serta tema reusable yang konsisten dengan panel admin.
 
@@ -160,10 +162,13 @@ pembaruan waktu terakhir login.
 Fitur ini menghubungkan aplikasi driver dan panel admin:
 
 - **Fit to Work** harian sebelum bertugas; hasil gagal memblokir pickup sampai
-  pemeriksaan ulang lulus. Riwayat tidak ditimpa.
+  pemeriksaan ulang lulus. Riwayat tidak ditimpa dan admin tidak dapat mengubah
+  hasilnya dari dashboard.
 - **P2H kendaraan** per kendaraan yang dipakai. Item kritis gagal memblokir
   perjalanan dan foto wajib untuk temuan. Checklist awal ada di tabel
-  `p2h_checklist_items` dengan versi.
+  `p2h_checklist_items` dengan versi. Penugasan driver mensyaratkan Fit to
+  Work lulus hari itu, kendaraan aktif ber-cold chain, dan P2H driver untuk
+  kendaraan tersebut lulus hari itu.
 - **Suhu box** awal sebelum pickup dan suhu tiba sebelum drop-off. Admin
   mengatur ambang minimum–maksimum Frozen/Chilled di `/laporan-suhu`; ambang
   berversi dan snapshot tersimpan pada setiap pengukuran. Penyimpangan harus
@@ -172,8 +177,12 @@ Fitur ini menghubungkan aplikasi driver dan panel admin:
   mengubah tarif otomatis. **Bukti drop-off**: foto serah terima, nama penerima,
   dan suhu tiba. Transisi status hanya lewat RPC yang memeriksa bukti.
 - **Uang diterima driver** untuk order COD pada satu titik penagihan
-  (Pickup/Drop-off). Driver tidak dapat menandai Lunas; Finance memverifikasi
-  setoran di `/pembayaran`.
+  (Pickup/Drop-off) dan wajib dicatat sebelum konfirmasi pickup/drop-off sesuai
+  titiknya. Driver tidak dapat menandai Lunas; Finance hanya dapat
+  mengonfirmasi setoran COD setelah order selesai dan catatan penerimaan
+  tersedia. Order COD lama yang sudah selesai tetap dapat direkonsiliasi.
+- **Order bermasalah** ditinjau admin dengan alasan wajib sebelum dilanjutkan
+  ke tahap aman berikutnya atau dibatalkan.
 - Bukti disimpan privat di bucket `jams-evidence` dengan RLS; akses admin
   memakai signed URL berdurasi singkat.
 

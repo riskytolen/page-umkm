@@ -169,7 +169,6 @@ const vehicleInputSchema = z.object({
     .gt(0, "Kapasitas harus lebih dari 0 kg.")
     .max(10000, "Kapasitas terlalu besar."),
   coldChain: z.boolean().default(false),
-  p2h: z.enum(["Lulus", "Perlu perbaikan", "Belum"]).default("Belum"),
   odometerKm: z.coerce.number().min(0, "Odometer tidak valid.").max(2_000_000),
   nextService: z.string().trim().optional().nullable(),
   note: z.string().trim().max(1000).optional().nullable(),
@@ -195,7 +194,6 @@ const driverInputSchema = z.object({
   phone: z.string().trim().min(1, "Nomor telepon wajib diisi.").max(40),
   area: z.string().trim().min(1, "Area wajib diisi.").max(120),
   status: z.enum(["Aktif", "Istirahat", "Off"]).default("Aktif"),
-  fit: z.enum(["Lulus", "Menunggu", "Tidak lulus", "Belum"]).default("Lulus"),
   vehicleId: z.string().uuid("Kendaraan tidak valid.").optional().nullable(),
   rating: z.coerce.number().min(0).max(5).default(5),
   account: accountCredentialsSchema.optional(),
@@ -207,7 +205,6 @@ const driverAccountUpdateSchema = z.object({
   phone: z.string().trim().min(1, "Nomor telepon wajib diisi.").max(40),
   area: z.string().trim().min(1, "Area wajib diisi.").max(120),
   status: z.enum(["Aktif", "Istirahat", "Off"]),
-  fit: z.enum(["Lulus", "Menunggu", "Tidak lulus", "Belum"]),
   vehicleId: z.string().uuid("Kendaraan tidak valid.").optional().nullable(),
   rating: z.coerce.number().min(0).max(5),
   email: z
@@ -268,7 +265,7 @@ export async function createVehicle(
       type: parsed.data.type,
       capacity_kg: parsed.data.capacityKg,
       cold_chain: parsed.data.coldChain,
-      p2h: parsed.data.p2h,
+      p2h: "Belum",
       odometer_km: parsed.data.odometerKm,
       next_service: parsed.data.nextService || null,
       note: parsed.data.note || null,
@@ -455,7 +452,7 @@ export async function createDriver(
         phone: parsed.data.phone,
         area: parsed.data.area,
         status: parsed.data.status,
-        fit: parsed.data.fit,
+        fit: "Belum",
         vehicle_id: parsed.data.vehicleId || null,
         rating: parsed.data.rating,
         auth_user_id: authUser.id,
@@ -488,7 +485,7 @@ export async function createDriver(
       phone: parsed.data.phone,
       area: parsed.data.area,
       status: parsed.data.status,
-      fit: parsed.data.fit,
+      fit: "Belum",
       vehicle_id: parsed.data.vehicleId || null,
       rating: parsed.data.rating,
     })
@@ -689,7 +686,6 @@ export async function updateDriverAccount(
       phone: parsed.data.phone,
       area: parsed.data.area,
       status: parsed.data.status,
-      fit: parsed.data.fit,
       vehicle_id: parsed.data.vehicleId || null,
       rating: parsed.data.rating,
     })

@@ -23,6 +23,10 @@ import { useJams } from "./store";
 import { Timeline, type TimelineItem, type TimelineTone } from "./timeline";
 import { can } from "@/lib/auth/permissions";
 import { dateTimeLabel, kg, rupiah } from "@/lib/jams/format";
+import {
+  evaluateDriverReadiness,
+  latestFitForDriver,
+} from "@/lib/jams/readiness";
 import type { Order, TemperatureReading } from "@/lib/jams/types";
 
 export function OrderDetail({ order }: { order: Order }) {
@@ -37,6 +41,9 @@ export function OrderDetail({ order }: { order: Order }) {
     temperatureReadings,
     temperatureThresholds,
     cashReceipts,
+    fitChecks,
+    p2hChecks,
+    today,
     assignOrder,
     setOrderStatus,
     verifyPayment,
@@ -44,6 +51,7 @@ export function OrderDetail({ order }: { order: Order }) {
   } = useJams();
   const [pending, startTransition] = useTransition();
   const [driverId, setDriverId] = useState(order.driverId ?? "");
+  const [issueNote, setIssueNote] = useState("");
   const effectiveDriverId = driverId || order.driverId || "";
 
   const customer = customers.find((item) => item.id === order.customerId);
@@ -67,21 +75,35 @@ export function OrderDetail({ order }: { order: Order }) {
   const cashReceipt = cashReceipts.find(
     (receipt) => receipt.orderId === order.id,
   );
-  const availableDrivers = drivers.filter(
-    (item) => item.fit === "Lulus" && item.status !== "Off",
-  );
-  const driverOptions = availableDrivers.map((item) => {
-    const assignedVehicle = vehicles.find(
-      (vehicle) => vehicle.id === item.vehicleId,
-    );
-    return {
-      value: item.id,
-      label: item.name,
-      description: [item.area, assignedVehicle?.plate]
-        .filter(Boolean)
-        .join(" · "),
-    };
-  });
+  const availableDrivers = drivers
+    .map((item) => ({
+      driver: item,
+      readiness: evaluateDriverReadiness({
+        driver: item,
+        vehicles,
+        fitChecks,
+        p2hChecks,
+        today,
+      }),
+    }))
+    .filter(({ readiness }) => readiness.ready);
+  const driverOptions = availableDrivers.map(({ driver: item, readiness }) => ({
+    value: item.id,
+    label: item.name,
+    description: [item.area, readiness.vehicle?.plate]
+      .filter(Boolean)
+      .join(" · "),
+  }));
+  const issueResumeTarget: Order["status"] | null =
+    order.status !== "Bermasalah"
+      ? null
+      : pickupProof && !dropoffProof
+        ? "Pengantaran"
+        : !pickupProof && order.driverId
+          ? "Pickup"
+          : !pickupProof
+            ? "Divalidasi"
+            : null;
   const canAssign = ["Divalidasi", "Pickup", "Pengantaran"].includes(
     order.status,
   );
@@ -177,7 +199,16 @@ export function OrderDetail({ order }: { order: Order }) {
         <section className="rounded-xl bg-[#f8fbfa] p-3.5">
           <div className="flex items-center justify-between">
             <span className="text-[11px] font-semibold text-ink-soft">Driver & kendaraan</span>
-            {driver ? <StatusBadge value={driver.fit} kind="fit" /> : null}
+            {driver ? (
+              <StatusBadge
+                value={
+                  latestFitForDriver(fitChecks, driver.id, today)?.passed
+                    ? "Lulus"
+                    : "Belum"
+                }
+                kind="fit"
+              />
+            ) : null}
           </div>
           {driver ? (
             <div className="mt-2.5 flex items-center gap-2.5">
@@ -207,7 +238,11 @@ export function OrderDetail({ order }: { order: Order }) {
                 value={effectiveDriverId}
                 onChange={setDriverId}
                 options={driverOptions}
-                placeholder="Pilih driver…"
+                placeholder={
+                  driverOptions.length
+                    ? "Pilih driver…"
+                    : "Belum ada driver siap hari ini"
+                }
                 size="sm"
                 aria-label="Pilih driver"
                 disabled={pending}
@@ -420,6 +455,65 @@ export function OrderDetail({ order }: { order: Order }) {
                 <CircleAlert /> Tandai bermasalah
               </ActionButton>
             ) : null}
+            {order.status === "Bermasalah" ? (
+              <div className="rounded-xl border border-[#f3e4c2] bg-[#fffaf0] p-3">
+                <p className="text-[10px] leading-relaxed font-medium text-[#7a6329]">
+                  Tinjau kendala sebelum melanjutkan. Tuliskan alasan
+                  peninjauan; status tidak dapat dipulihkan tanpa catatan.
+                </p>
+                <textarea
+                  value={issueNote}
+                  onChange={(event) => setIssueNote(event.target.value)}
+                  rows={2}
+                  maxLength={1000}
+                  className="mt-2 w-full resize-none rounded-lg border border-[#e8d5a8] bg-white px-2.5 py-2 text-[11px] text-ink outline-none focus:border-brand focus:ring-2 focus:ring-brand/15"
+                  placeholder="Alasan peninjauan kendala (wajib)"
+                />
+                <div className="mt-2 flex flex-col gap-2">
+                  {issueResumeTarget ? (
+                    <ActionButton
+                      variant="primary"
+                      className="w-full"
+                      disabled={pending || !issueNote.trim()}
+                      onClick={() =>
+                        startTransition(async () => {
+                          const ok = await setOrderStatus(
+                            order.id,
+                            issueResumeTarget,
+                            issueNote.trim(),
+                          );
+                          if (ok) setIssueNote("");
+                        })
+                      }
+                    >
+                      <Truck /> Lanjutkan ke{" "}
+                      {issueResumeTarget === "Pengantaran"
+                        ? "pengantaran"
+                        : issueResumeTarget === "Pickup"
+                          ? "pickup"
+                          : "validasi"}
+                    </ActionButton>
+                  ) : null}
+                  <ActionButton
+                    variant="danger"
+                    className="w-full"
+                    disabled={pending || !issueNote.trim()}
+                    onClick={() =>
+                      startTransition(async () => {
+                        const ok = await setOrderStatus(
+                          order.id,
+                          "Dibatalkan",
+                          issueNote.trim(),
+                        );
+                        if (ok) setIssueNote("");
+                      })
+                    }
+                  >
+                    <X /> Batalkan order
+                  </ActionButton>
+                </div>
+              </div>
+            ) : null}
           </>
         ) : null}
         {canManagePayments &&
@@ -431,7 +525,7 @@ export function OrderDetail({ order }: { order: Order }) {
             disabled={pending}
             onClick={() =>
               startTransition(async () => {
-                if (order.paymentStatus === "Belum disetor") {
+                if (order.method === "COD") {
                   await settleCash(order.id);
                 } else {
                   await verifyPayment(order.id);
@@ -440,7 +534,7 @@ export function OrderDetail({ order }: { order: Order }) {
             }
           >
             <Wallet />
-            {order.paymentStatus === "Belum disetor"
+            {order.method === "COD"
               ? "Konfirmasi setoran COD"
               : "Verifikasi pembayaran"}
           </ActionButton>

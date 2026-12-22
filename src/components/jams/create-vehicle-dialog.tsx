@@ -9,27 +9,13 @@ import { AppSelect } from "./app-select";
 import { fieldClass, textareaClass } from "./form-styles";
 import { useJams } from "./store";
 import { Switch } from "@/components/ui/switch";
-import type { P2HStatus, Vehicle } from "@/lib/jams/types";
+import type { Vehicle } from "@/lib/jams/types";
 
 const typeOptions = [
   { value: "Motor", label: "Motor", description: "Lincah untuk area padat" },
   { value: "Van", label: "Van", description: "Kapasitas menengah" },
   { value: "Pickup", label: "Pickup", description: "Muatan lebih besar" },
 ];
-const p2hOptions: Array<{
-  value: P2HStatus;
-  label: string;
-  description: string;
-}> = [
-  { value: "Lulus", label: "Lulus", description: "Siap beroperasi" },
-  {
-    value: "Perlu perbaikan",
-    label: "Perlu perbaikan",
-    description: "Belum boleh ditugaskan",
-  },
-  { value: "Belum", label: "Belum", description: "Belum diperiksa" },
-];
-
 export function CreateVehicleDialog({
   label = "Tambah unit",
   variant = "outline",
@@ -46,7 +32,6 @@ export function CreateVehicleDialog({
   const [type, setType] = useState<Vehicle["type"]>("Motor");
   const [capacityKg, setCapacityKg] = useState(25);
   const [coldChain, setColdChain] = useState(true);
-  const [p2h, setP2h] = useState<P2HStatus>("Lulus");
   const [odometerKm, setOdometerKm] = useState(0);
   const [nextService, setNextService] = useState("");
   const [note, setNote] = useState("");
@@ -56,7 +41,6 @@ export function CreateVehicleDialog({
     setType("Motor");
     setCapacityKg(25);
     setColdChain(true);
-    setP2h("Lulus");
     setOdometerKm(0);
     setNextService("");
     setNote("");
@@ -71,7 +55,6 @@ export function CreateVehicleDialog({
         type,
         capacityKg,
         coldChain,
-        p2h,
         odometerKm,
         nextService: nextService || undefined,
         note: note || undefined,
@@ -160,12 +143,9 @@ export function CreateVehicleDialog({
       </div>
       <div>
         <span className="field-label">Status P2H</span>
-        <AppSelect
-          value={p2h}
-          onChange={(next) => setP2h(next as P2HStatus)}
-          options={p2hOptions}
-          aria-label="Status P2H"
-        />
+        <div className="flex h-9 items-center rounded-lg border border-line bg-[#f8fbfa] px-3 text-[11px] text-ink-muted">
+          Diisi dari checklist driver harian
+        </div>
       </div>
       <div>
         <span className="field-label">Servis berikutnya</span>

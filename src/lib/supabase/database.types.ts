@@ -363,6 +363,7 @@ export type Database = {
           driver_id: string | null
           fare: number
           id: string
+          legacy_cod_settlement: boolean
           method: Database["public"]["Enums"]["payment_method"]
           notes: string | null
           payment_status: Database["public"]["Enums"]["payment_status"]
@@ -392,6 +393,7 @@ export type Database = {
           driver_id?: string | null
           fare: number
           id?: string
+          legacy_cod_settlement?: boolean
           method: Database["public"]["Enums"]["payment_method"]
           notes?: string | null
           payment_status?: Database["public"]["Enums"]["payment_status"]
@@ -420,6 +422,7 @@ export type Database = {
           driver_id?: string | null
           fare?: number
           id?: string
+          legacy_cod_settlement?: boolean
           method?: Database["public"]["Enums"]["payment_method"]
           notes?: string | null
           payment_status?: Database["public"]["Enums"]["payment_status"]
