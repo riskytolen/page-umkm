@@ -13,16 +13,13 @@ import {
   Wallet,
 } from "lucide-react";
 import { toast } from "sonner";
-import { CreateOrderDialog } from "@/components/jams/create-order-dialog";
 import { AppDatePicker } from "@/components/jams/app-date-picker";
 import { StatusDonut, PaymentTrend } from "@/components/jams/dashboard-charts";
 import { ActionButton } from "@/components/jams/buttons";
 import { MetricCard } from "@/components/jams/metric-card";
 import { PageHeader, Panel, PanelHeader } from "@/components/jams/panel";
 import { StatusBadge } from "@/components/jams/status-badge";
-import { useSessionProfile } from "@/components/jams/session-context";
 import { useJams } from "@/components/jams/store";
-import { can } from "@/lib/auth/permissions";
 import { TEMPERATURE_CHECKS } from "@/lib/jams/data";
 import { jakartaDateKey, percent, rupiah, rupiahCompact, timeLabel } from "@/lib/jams/format";
 import {
@@ -33,8 +30,6 @@ import {
 export default function DashboardPage() {
   const { orders, drivers, vehicles, payments, fitChecks, p2hChecks, today } =
     useJams();
-  const profile = useSessionProfile();
-  const canCreateOrder = can(profile.role, "order.manage");
   const [date, setDate] = useState(today);
 
   const scopedOrders = orders.filter(
@@ -123,7 +118,6 @@ export default function DashboardPage() {
               <Download />
               Export
             </ActionButton>
-            {canCreateOrder ? <CreateOrderDialog /> : null}
           </>
         }
       />

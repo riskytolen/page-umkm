@@ -5,7 +5,6 @@ import { CalendarDays, MapPin, PackageCheck, Truck, UserRound, Zap } from "lucid
 import { toast } from "sonner";
 import { ActionButton } from "./buttons";
 import { AppSelect } from "./app-select";
-import { CreateOrderDialog } from "./create-order-dialog";
 import { OrderDetail } from "./order-detail";
 import { PageHeader, Panel } from "./panel";
 import { StatCard } from "./ui-kit";
@@ -125,7 +124,6 @@ export function DispatchView() {
             <ActionButton variant="outline" onClick={autoAssign} disabled={pending}>
               <Zap /> Auto-assign
             </ActionButton>
-            <CreateOrderDialog label="Order baru" />
           </>
         }
       />
